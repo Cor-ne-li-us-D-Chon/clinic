@@ -1135,8 +1135,8 @@ function ResourcePage({ kind, user, initialFormValues, onNavigate, onMessage }) 
             unit_price: String(appointment.consultation_fee || 0),
           });
         }}
-        canCreateRecord={['doctor', 'receptionist'].includes(user.role)}
-        canCreateInvoice={['accountant', 'receptionist'].includes(user.role)}
+        canCreateRecord={['admin', 'doctor', 'receptionist'].includes(user.role)}
+        canCreateInvoice={['admin', 'accountant', 'receptionist'].includes(user.role)}
       />}
     </section>
   );
