@@ -1069,9 +1069,15 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   }
 
   const canCreate = resource.canCreate
-    && (kind !== 'doctors' || ['admin', 'receptionist'].includes(user.role));
-  const canDelete = resource.canDelete
-    && (kind !== 'appointments' || ['admin', 'receptionist'].includes(user.role));
+    && (kind !== 'doctors' || user.role === 'admin')
+    && (kind !== 'patients' || ['admin', 'receptionist'].includes(user.role));
+  const canDelete = resource.canDelete && (
+    kind === 'appointments'
+      ? ['admin', 'receptionist'].includes(user.role)
+      : ['patients', 'pharmacy'].includes(kind)
+        ? user.role === 'admin'
+        : kind !== 'billing'
+  );
   const hasActions = resource.actions || resource.editable || canDelete;
   const heading = resource.title;
 
@@ -1208,10 +1214,13 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                           : field === 'is_read' ? (record[field] ? 'Yes' : 'No') : record[field] || '—'}</td>
                       ))}
                       {hasActions && <td>
-                        {resource.editable && <button className="page-button" onClick={() => { setEditingRecord(record); setFormOpen(true); }} type="button">Edit</button>}
+                        {resource.editable
+                          && (kind !== 'patients' || ['admin', 'receptionist'].includes(user.role))
+                          && (kind !== 'appointments' || ['pending', 'approved'].includes(record.status))
+                          && <button className="page-button" onClick={() => { setEditingRecord(record); setFormOpen(true); }} type="button">Edit</button>}
                         {['patients', 'doctors', 'records', 'appointments', 'portalAccounts'].includes(kind)
                           && <button className="page-button" onClick={() => setDetailResource({ kind, id: record.id })} type="button">Details</button>}
-                        {kind === 'patients' && <button className="page-button" onClick={() => setPatientCard(record)} type="button">Print card</button>}
+                        {kind === 'patients' && ['admin', 'receptionist'].includes(user.role) && <button className="page-button" onClick={() => setPatientCard(record)} type="button">Print card</button>}
                         {kind === 'notifications' && <button className="page-button" disabled={Boolean(record.is_read)} onClick={() => runAction(record, 'read')} type="button">{record.is_read ? 'Read' : 'Mark read'}</button>}
                         {kind === 'pharmacy' && <button className="page-button" onClick={() => setStockMedicine(record)} type="button">Adjust stock</button>}
                         {kind === 'doctors' && <button className="page-button" onClick={() => setScheduleDoctor(record)} type="button">Schedule</button>}
