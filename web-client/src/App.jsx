@@ -892,6 +892,8 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   const [appliedPatientFilters, setAppliedPatientFilters] = useState(patientFilters);
   const [doctorFilters, setDoctorFilters] = useState({ department_id: '', status: '' });
   const [appliedDoctorFilters, setAppliedDoctorFilters] = useState(doctorFilters);
+  const [billingFilters, setBillingFilters] = useState({ status: '', date_from: '', date_to: '' });
+  const [appliedBillingFilters, setAppliedBillingFilters] = useState(billingFilters);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(Boolean(initialFormValues));
   const [editingRecord, setEditingRecord] = useState(null);
@@ -919,6 +921,10 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         Object.entries(appliedDoctorFilters).forEach(([field, value]) => {
           if (value) params.set(field, value);
         });
+      } else if (kind === 'billing') {
+        Object.entries(appliedBillingFilters).forEach(([field, value]) => {
+          if (value) params.set(field, value);
+        });
       }
       const result = await apiRequest(`${resource.endpoint}?${params}`);
       setData(Array.isArray(result)
@@ -931,7 +937,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
     }
   }
 
-  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters, appliedPatientFilters, appliedDoctorFilters]);
+  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters, appliedPatientFilters, appliedDoctorFilters, appliedBillingFilters]);
 
   useEffect(() => {
     if (kind !== 'appointments' || user.role === 'doctor') return undefined;
@@ -1071,6 +1077,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
           if (kind === 'appointments') setAppliedAppointmentFilters({ ...appointmentFilters });
           if (kind === 'patients') setAppliedPatientFilters({ ...patientFilters });
           if (kind === 'doctors') setAppliedDoctorFilters({ ...doctorFilters });
+          if (kind === 'billing') setAppliedBillingFilters({ ...billingFilters });
         }}>
           <label className="search-field"><span aria-hidden="true">⌕</span><input aria-label={`Search ${heading.toLowerCase()}`} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${heading.toLowerCase()}…`} value={search} /></label>
           {kind === 'appointments' && <>
@@ -1109,12 +1116,27 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
               {['active', 'inactive', 'on_leave'].map((status) => <option key={status} value={status}>{status.replace('_', ' ')}</option>)}
             </select></label>
           </>}
-          <button className="secondary-button" type="submit">{['appointments', 'patients', 'doctors'].includes(kind) ? 'Filter' : 'Search'}</button>
+          {kind === 'billing' && <>
+            <label>Status<select name="status" onChange={(event) => setBillingFilters((current) => ({ ...current, status: event.target.value }))} value={billingFilters.status}>
+              <option value="">All statuses</option>
+              {['pending', 'partial', 'paid', 'waived', 'cancelled'].map((status) => <option key={status} value={status}>{status}</option>)}
+            </select></label>
+            <label>From<input name="date_from" onChange={(event) => setBillingFilters((current) => ({ ...current, date_from: event.target.value }))} type="date" value={billingFilters.date_from} /></label>
+            <label>To<input name="date_to" onChange={(event) => setBillingFilters((current) => ({ ...current, date_to: event.target.value }))} type="date" value={billingFilters.date_to} /></label>
+          </>}
+          <button className="secondary-button" type="submit">{['appointments', 'patients', 'doctors', 'billing'].includes(kind) ? 'Filter' : 'Search'}</button>
           {kind === 'appointments' && <button className="page-button" onClick={() => {
             setSearch('');
             setQuery('');
             setAppointmentFilters({ status: '', doctor_id: '', date_from: '', date_to: '' });
             setAppliedAppointmentFilters({ status: '', doctor_id: '', date_from: '', date_to: '' });
+            setPage(1);
+          }} type="button">Clear</button>}
+          {kind === 'billing' && <button className="page-button" onClick={() => {
+            setSearch('');
+            setQuery('');
+            setBillingFilters({ status: '', date_from: '', date_to: '' });
+            setAppliedBillingFilters({ status: '', date_from: '', date_to: '' });
             setPage(1);
           }} type="button">Clear</button>}
           {kind === 'doctors' && <button className="page-button" onClick={() => {
@@ -1161,7 +1183,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                         {kind === 'doctors' && <button className="page-button" onClick={() => setScheduleDoctor(record)} type="button">Schedule</button>}
                         {kind === 'billing' && <>
                           <button className="page-button" onClick={() => setInvoiceId(record.id)} type="button">Details / print</button>
-                          {record.payment_status !== 'paid' && <button className="page-button" onClick={() => setPaymentInvoice(record)} type="button">Add payment</button>}
+                          {Number(record.balance_due) > 0 && record.payment_status !== 'cancelled' && <button className="page-button" onClick={() => setPaymentInvoice(record)} type="button">Add payment</button>}
                         </>}
                         {kind === 'portalAccounts' && record.status === 'pending' && <button className="page-button" onClick={() => runAction(record, 'approve')} type="button">Approve account</button>}
                         {kind === 'portalAccounts' && record.status === 'active' && <button className="page-button" onClick={() => runAction(record, 'suspend')} type="button">Suspend</button>}
