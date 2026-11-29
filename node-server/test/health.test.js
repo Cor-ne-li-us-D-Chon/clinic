@@ -58,6 +58,24 @@ test('mutating API requests without a CSRF token are rejected', async () => {
   assert.deepEqual(await response.json(), { error: 'CSRF token is required' });
 });
 
+test('staff login rejects a non-boolean remember option without database access', async () => {
+  const csrfResponse = await fetch(`${baseUrl}/api/auth/csrf`);
+  const csrfBody = await csrfResponse.json();
+  const csrfCookie = csrfResponse.headers.get('set-cookie').split(';', 1)[0];
+  const loginResponse = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: csrfCookie,
+      'X-CSRF-Token': csrfBody.csrfToken,
+    },
+    body: JSON.stringify({ email: 'staff@example.com', password: 'password', remember: 'true' }),
+  });
+
+  assert.equal(loginResponse.status, 400);
+  assert.deepEqual(await loginResponse.json(), { error: 'Remember me must be a boolean value' });
+});
+
 test('clinic data routes require authentication', async () => {
   for (const path of ['/patients', '/doctors/available-users', '/pharmacy/dispense/medicines']) {
     const response = await fetch(`${baseUrl}/api${path}`);

@@ -11,6 +11,13 @@ const {
   isPasswordResetConfigured,
   sendPasswordResetEmail,
 } = require('../services/mailer');
+const {
+  clearRememberCookie,
+  createRememberToken,
+  hashRememberToken,
+  rememberCookieName,
+  rememberCookieOptions,
+} = require('../services/staffRemember');
 
 const router = express.Router();
 const loginLimiter = rateLimit({
@@ -36,6 +43,10 @@ router.post('/login', loginLimiter, async (req, res, next) => {
   try {
     const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body.password === 'string' ? req.body.password : '';
+    if (req.body.remember !== undefined && typeof req.body.remember !== 'boolean') {
+      return res.status(400).json({ error: 'Remember me must be a boolean value' });
+    }
+    const remember = req.body.remember === true;
 
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password are required' });
@@ -68,6 +79,17 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     }
 
     res.cookie('clinic_token', token, authCookieOptions());
+    if (remember) {
+      const rememberToken = createRememberToken(user.id, getJwtSecret());
+      await getPool().execute(
+        'UPDATE users SET remember_token = ?, updated_at = NOW() WHERE id = ?',
+        [hashRememberToken(rememberToken), user.id],
+      );
+      res.cookie(rememberCookieName, rememberToken, rememberCookieOptions());
+    } else {
+      await getPool().execute('UPDATE users SET remember_token = NULL, updated_at = NOW() WHERE id = ?', [user.id]);
+      clearRememberCookie(res);
+    }
     const csrfToken = issueCsrfToken(res);
     return res.json({
       user: {
@@ -102,9 +124,15 @@ router.get('/me', authenticate, (req, res) => {
   });
 });
 
-router.post('/logout', authenticate, (req, res) => {
+router.post('/logout', authenticate, async (req, res, next) => {
+  try {
+    await getPool().execute('UPDATE users SET remember_token = NULL, updated_at = NOW() WHERE id = ?', [req.user.id]);
+  } catch (error) {
+    return next(error);
+  }
   clearAuthCookie(res);
   clearCsrfCookie(res);
+  clearRememberCookie(res);
   res.status(204).end();
 });
 
@@ -160,7 +188,7 @@ async function resetPassword(req, res, next) {
     const passwordHash = await bcrypt.hash(password, 12);
     const [result] = await getPool().execute(
       `UPDATE users
-       SET password = ?, reset_token = NULL, reset_token_expires_at = NULL, updated_at = NOW()
+       SET password = ?, remember_token = NULL, reset_token = NULL, reset_token_expires_at = NULL, updated_at = NOW()
        WHERE reset_token = ? AND reset_token_expires_at > NOW() AND deleted_at IS NULL`,
       [passwordHash, tokenHash],
     );

@@ -552,10 +552,12 @@ export default function App() {
 function Login({ onLogin, busy, message }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
 
   function submit(event) {
     event.preventDefault();
-    onLogin({ email, password });
+    onLogin({ email, password, remember: rememberMe });
   }
 
   return (
@@ -567,7 +569,13 @@ function Login({ onLogin, busy, message }) {
         <p className="login-subtitle">Sign in to continue to your clinic workspace.</p>
         <form className="form-stack" onSubmit={submit}>
           <label>Email address<input autoComplete="username" onChange={(event) => setEmail(event.target.value)} required type="email" value={email} /></label>
-          <label>Password<input autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required type="password" value={password} /></label>
+          <label>Password
+            <div className="password-field">
+              <input autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} required type={passwordVisible ? 'text' : 'password'} value={password} />
+              <button aria-label={`${passwordVisible ? 'Hide' : 'Show'} password`} className="password-visibility-button" onClick={() => setPasswordVisible(!passwordVisible)} type="button">{passwordVisible ? 'Hide' : 'Show'}</button>
+            </div>
+          </label>
+          <label className="remember-me"><input checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} type="checkbox" /><span>Keep me signed in</span></label>
           {message && <p className="form-error" role="alert">{message}</p>}
           <button className="primary-button" disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
