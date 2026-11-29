@@ -1658,6 +1658,56 @@ tbody tr:last-child td {
   padding: 22px;
 }
 
+.portal-appointment-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0 0 18px;
+}
+
+.portal-status-tab {
+  min-height: 34px;
+  padding: 5px 13px;
+  border: 1px solid #dfe4ed;
+  border-radius: 999px;
+  background: #fff;
+  color: #647087;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-transform: capitalize;
+}
+
+.portal-status-tab--active {
+  border-color: #566ed1;
+  background: #566ed1;
+  color: #fff;
+}
+
+.portal-appointment-empty {
+  display: grid;
+  height: auto;
+  min-height: 190px;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  padding: 24px;
+}
+
+.portal-appointment-empty h3,
+.portal-appointment-empty p {
+  margin: 0;
+}
+
+.portal-appointment-empty h3 {
+  color: #17233c;
+  font-size: 1rem;
+}
+
+.portal-appointment-empty p {
+  color: #647087;
+}
+
 .booking-guidance {
   display: grid;
   gap: 12px;

@@ -502,10 +502,10 @@ export default function PatientPortal() {
                 <h3>Appointment details</h3>
                 <dl>{[
                   ['Department', selectedAppointment.appointment?.department_name],
-                  ['Date', selectedAppointment.appointment?.appointment_date?.slice(0, 10)],
-                  ['Time', selectedAppointment.appointment?.appointment_time],
-                  ['Duration', selectedAppointment.appointment?.duration_minutes ? `${selectedAppointment.appointment.duration_minutes} minutes` : null],
-                  ['Appointment type', selectedAppointment.appointment?.type?.replaceAll('_', ' ')],
+                  ['Date', formatPortalDate(selectedAppointment.appointment?.appointment_date)],
+                  ['Time', formatPortalTime(selectedAppointment.appointment?.appointment_time)],
+                  ['Duration', selectedAppointment.appointment?.duration_minutes ? `${selectedAppointment.appointment.duration_minutes} min` : null],
+                  ['Appointment type', formatPortalLabel(selectedAppointment.appointment?.type)],
                   ['Consultation fee', selectedAppointment.appointment?.consultation_fee],
                   ['Reason', selectedAppointment.appointment?.reason],
                   ['Rejection reason', selectedAppointment.appointment?.rejection_reason],
@@ -517,8 +517,14 @@ export default function PatientPortal() {
             </div>
             : <>
               <button className="primary-button" onClick={() => setPage('book')} type="button">Book appointment</button>
-              <div className="table-toolbar report-filters portal-appointment-filter"><label>Status<select value={appointmentStatus} onChange={(event) => { setAppointmentStatus(event.target.value); setAppointmentPage(1); }}><option value="">All statuses</option>{['pending', 'approved', 'completed', 'cancelled', 'rejected', 'no_show'].map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select></label></div>
-              <PortalAppointmentList appointments={data.appointments || []} loading={appointmentsLoading} pagination={data.appointmentPagination} onPageChange={setAppointmentPage} onCancel={requestCancellation} onView={viewAppointment} busy={busy} />
+              <div aria-label="Filter appointments by status" className="portal-appointment-statuses" role="group">
+                {['', 'pending', 'approved', 'completed', 'cancelled', 'rejected', 'no_show'].map((status) => (
+                  <button aria-pressed={appointmentStatus === status} className={appointmentStatus === status ? 'portal-status-tab portal-status-tab--active' : 'portal-status-tab'} key={status || 'all'} onClick={() => { setAppointmentStatus(status); setAppointmentPage(1); }} type="button">
+                    {status ? formatPortalLabel(status) : 'All'}
+                  </button>
+                ))}
+              </div>
+              <PortalAppointmentList appointments={data.appointments || []} loading={appointmentsLoading} pagination={data.appointmentPagination} status={appointmentStatus} onPageChange={setAppointmentPage} onCancel={requestCancellation} onView={viewAppointment} onBook={() => setPage('book')} busy={busy} />
             </>)}
           {page === 'book' && <form className="table-card form-stack portal-form" onSubmit={bookAppointment}>
             <label>Department<select disabled={doctorsLoading} value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setBooking((current) => ({ ...current, doctor_id: '', appointment_date: '', appointment_time: '' })); setMessage(''); }}><option value="">All departments</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name} ({department.doctor_count})</option>)}</select></label>
@@ -670,16 +676,20 @@ export default function PatientPortal() {
   );
 }
 
-function PortalAppointmentList({ appointments, onCancel, onView, busy, loading = false, pagination, onPageChange }) {
+function PortalAppointmentList({ appointments, onCancel, onView, onBook, busy, loading = false, pagination, status, onPageChange }) {
   if (loading) return <div className="table-card empty-state">Loading appointments…</div>;
-  if (!appointments.length) return <div className="table-card empty-state">No appointments to display.</div>;
+  if (!appointments.length) return <div className="table-card empty-state portal-appointment-empty">
+    <h3>No appointments{status ? ` with status "${formatPortalLabel(status)}"` : ''}</h3>
+    <p>Ready to see a doctor? Book your first appointment now.</p>
+    <button className="primary-button" onClick={onBook} type="button">Book appointment</button>
+  </div>;
   return <div className="table-card">
     <div className="table-scroll"><table><thead><tr><th>Reference</th><th>Doctor</th><th>Date &amp; time</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead><tbody>{appointments.map((item) => <tr key={item.id}>
       <td><code>{item.reference_no}</code></td>
-      <td>{item.doctor_name || '—'}<small className="table-cell-secondary">{item.department_name || item.specialization || ''}</small></td>
-      <td>{String(item.appointment_date).slice(0, 10)}<small className="table-cell-secondary">{String(item.appointment_time || '').slice(0, 5)}</small></td>
-      <td>{String(item.type || '').replaceAll('_', ' ')}</td>
-      <td><span className={`badge badge--${item.status === 'no_show' ? 'cancelled' : item.status}`}>{String(item.status).replaceAll('_', ' ')}</span></td>
+      <td>Dr. {item.doctor_name || '—'}<small className="table-cell-secondary">{item.department_name || item.specialization || ''}</small></td>
+      <td>{formatPortalDate(item.appointment_date)}<small className="table-cell-secondary">{formatPortalTime(item.appointment_time)}</small></td>
+      <td>{formatPortalLabel(item.type)}</td>
+      <td><span className={`badge badge--${item.status === 'no_show' ? 'cancelled' : item.status}`}>{formatPortalLabel(item.status)}</span></td>
       <td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button>{['pending', 'approved'].includes(item.status) && <button className="page-button" disabled={busy} onClick={() => onCancel(item)} type="button">Cancel</button>}</td>
     </tr>)}</tbody></table></div>
     {pagination && <div className="table-footer"><span>{pagination.total} appointments · Page {pagination.current_page} of {pagination.last_page}</span><div><button className="page-button" disabled={pagination.current_page <= 1} onClick={() => onPageChange(pagination.current_page - 1)} type="button">Previous</button><button className="page-button" disabled={pagination.current_page >= pagination.last_page} onClick={() => onPageChange(pagination.current_page + 1)} type="button">Next</button></div></div>}
@@ -712,6 +722,26 @@ function parsePortalVitalSigns(value) {
   } catch {
     return { raw_value: value };
   }
+}
+
+function formatPortalDate(value) {
+  const dateValue = String(value || '').slice(0, 10);
+  if (!dateValue) return '—';
+  const date = new Date(`${dateValue}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? dateValue : date.toLocaleDateString();
+}
+
+function formatPortalTime(value) {
+  const timeValue = String(value || '').slice(0, 8);
+  if (!timeValue) return '—';
+  const date = new Date(`1970-01-01T${timeValue}`);
+  return Number.isNaN(date.getTime())
+    ? timeValue
+    : date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+function formatPortalLabel(value) {
+  return String(value || '').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) || '—';
 }
 
 function dateInputValue(date) {
