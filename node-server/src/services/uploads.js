@@ -3,7 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const multer = require('multer');
 
-const uploadRoot = path.resolve(__dirname, '../../../public/uploads');
+const defaultUploadRoot = path.resolve(__dirname, '../../../public/uploads');
+const uploadRoot = resolveUploadRoot();
 const allowedTypes = {
   '.gif': ['image/gif'],
   '.jpeg': ['image/jpeg'],
@@ -137,4 +138,9 @@ module.exports = {
   hasValidImageSignature,
   removeUploadedImage,
   uploadRoot,
+  resolveUploadRoot,
 };
+
+function resolveUploadRoot(uploadDirectory = process.env.UPLOAD_DIR) {
+  return path.resolve(uploadDirectory || defaultUploadRoot);
+}

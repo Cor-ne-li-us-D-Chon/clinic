@@ -29,6 +29,8 @@ services:
         value: "false"
       - key: DB_SSL_REJECT_UNAUTHORIZED
         value: "true"
+      - key: UPLOAD_DIR
+        value: /tmp/clinic-uploads
       - key: FRONTEND_URL
         sync: false
       - key: SMTP_HOST

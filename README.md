@@ -70,6 +70,10 @@ details as environment variables. If the provider requires TLS, set `DB_SSL`
 to `true` (and leave certificate verification enabled unless the provider
 specifically requires otherwise). Do not commit credentials.
 
+The Render blueprint stores uploads under `/tmp/clinic-uploads` to avoid a
+paid persistent disk. This directory is ephemeral, so photos can disappear
+after a restart or redeploy.
+
 Password recovery requires `FRONTEND_URL`, `SMTP_HOST`, `SMTP_PORT`,
 `SMTP_USER`, `SMTP_PASSWORD`, and `MAIL_FROM` (SMTP authentication can be left
 blank only if the mail relay does not require it).

@@ -1,11 +1,23 @@
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const { test } = require('node:test');
 const express = require('express');
 const {
   createImageUpload,
   hasValidImageSignature,
   removeUploadedImage,
+  resolveUploadRoot,
+  uploadRoot,
 } = require('../src/services/uploads');
+
+test('uploads use the configured directory and preserve the local default otherwise', () => {
+  const defaultRoot = path.resolve(__dirname, '../../public/uploads');
+  const configuredRoot = path.resolve(__dirname, 'persistent-uploads');
+
+  assert.equal(uploadRoot, resolveUploadRoot());
+  assert.equal(resolveUploadRoot(configuredRoot), configuredRoot);
+  assert.equal(resolveUploadRoot(''), defaultRoot);
+});
 
 test('image uploads require a supported destination and positive size limit', () => {
   assert.throws(() => createImageUpload('users', 1024), /Unsupported image upload destination/);
