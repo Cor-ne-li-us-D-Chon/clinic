@@ -1624,6 +1624,15 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
             patient_code: patient.patient_id,
           });
         }}
+        onEditPatient={(patient) => {
+          setDetailResource(null);
+          setEditingRecord(patient);
+          setFormOpen(true);
+        }}
+        onPrintPatientCard={(patient) => {
+          setDetailResource(null);
+          setPatientCard(patient);
+        }}
         onBookDoctorAppointment={(doctor) => {
           setDetailResource(null);
           onNavigate('appointments', { doctor_id: doctor.id });
@@ -1690,6 +1699,8 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
         canCreateInvoice={['admin', 'accountant', 'receptionist'].includes(user.role)}
         canCreateDispense={['admin', 'doctor'].includes(user.role)}
         canBookAppointment={['admin', 'doctor', 'receptionist'].includes(user.role)}
+        canEditPatient={['admin', 'receptionist'].includes(user.role)}
+        canPrintPatientCard={['admin', 'receptionist'].includes(user.role)}
         canEditAppointment={kind === 'appointments'}
         canApproveAppointment={['admin', 'receptionist', 'doctor'].includes(user.role)}
         canCompleteAppointment={['admin', 'doctor'].includes(user.role)}
@@ -1745,6 +1756,8 @@ function ResourceDetails({
   onAppointmentAction,
   onEditAppointment,
   onBookAppointment,
+  onEditPatient,
+  onPrintPatientCard,
   onBookDoctorAppointment,
   onEditDoctor,
   onManageDoctorSchedule,
@@ -1757,6 +1770,8 @@ function ResourceDetails({
   canCreateInvoice,
   canCreateDispense,
   canBookAppointment,
+  canEditPatient,
+  canPrintPatientCard,
   canEditAppointment,
   canApproveAppointment,
   canCompleteAppointment,
@@ -1845,6 +1860,8 @@ function ResourceDetails({
           </div>
           {canBookAppointment && <div className="form-actions">
             <button className="primary-button" onClick={() => onBookAppointment(person)} type="button">Book appointment</button>
+            {canPrintPatientCard && <button className="secondary-button" onClick={() => onPrintPatientCard(person)} type="button">Print card</button>}
+            {canEditPatient && <button className="secondary-button" onClick={() => onEditPatient(person)} type="button">Edit patient</button>}
           </div>}
           <div className="detail-grid">
             <DetailSection title="Personal details" entries={[
