@@ -466,7 +466,10 @@ export default function App() {
         {activePage === 'dashboard'
           ? <Dashboard user={user} onNavigate={navigateToPage} />
           : activePage === 'dispense'
-            ? <DispensePage onMessage={setMessage} />
+            ? <DispensePage
+              initialValues={formLaunch?.page === 'dispense' ? formLaunch.values : null}
+              onMessage={setMessage}
+            />
           : activePage === 'appointmentCalendar'
             ? <AppointmentCalendar onMessage={setMessage} />
           : activePage === 'appointmentQueue'
@@ -1137,8 +1140,26 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
             unit_price: String(appointment.consultation_fee || 0),
           });
         }}
+        onCreateDispense={(record) => {
+          setDetailResource(null);
+          onNavigate('dispense', {
+            record_id: record.id,
+            patient_id: record.patient_id,
+            patient_name: record.patient_name,
+            patient_code: record.patient_code,
+          });
+        }}
+        onCreateRecordInvoice={(record) => {
+          setDetailResource(null);
+          onNavigate('billing', {
+            patient_id: record.patient_id,
+            patient_name: record.patient_name,
+            patient_code: record.patient_code,
+          });
+        }}
         canCreateRecord={['admin', 'doctor', 'receptionist'].includes(user.role)}
         canCreateInvoice={['admin', 'accountant', 'receptionist'].includes(user.role)}
+        canCreateDispense={['admin', 'doctor'].includes(user.role)}
       />}
     </section>
   );
@@ -1182,7 +1203,18 @@ function PatientCardPrint({ patient, onClose }) {
   );
 }
 
-function ResourceDetails({ kind, id, onClose, onCreateRecord, onCreateInvoice, canCreateRecord, canCreateInvoice }) {
+function ResourceDetails({
+  kind,
+  id,
+  onClose,
+  onCreateRecord,
+  onCreateInvoice,
+  onCreateDispense,
+  onCreateRecordInvoice,
+  canCreateRecord,
+  canCreateInvoice,
+  canCreateDispense,
+}) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const endpoint = {
@@ -1300,6 +1332,10 @@ function ResourceDetails({ kind, id, onClose, onCreateRecord, onCreateInvoice, c
           <DetailTable columns={['Prescription', 'Medicines', 'Status', 'Date']} rows={result.prescriptions.map((item) => [
             item.prescription_no, item.medicines, item.status, item.prescribed_date,
           ])} />
+          {(canCreateDispense || canCreateInvoice) && <div className="form-actions">
+            {canCreateDispense && <button className="secondary-button" onClick={() => onCreateDispense(person)} type="button">Dispense medicines</button>}
+            {canCreateInvoice && <button className="primary-button" onClick={() => onCreateRecordInvoice(person)} type="button">Create invoice</button>}
+          </div>}
         </>}
         {kind === 'appointments' && result?.appointment && <>
           <div className="detail-person"><div><h3>{person.reference_no}</h3><p>{person.patient_name} · Dr. {person.doctor_name}</p></div>
@@ -1728,9 +1764,9 @@ function StockAdjustmentForm({ medicine, onClose, onSubmit }) {
   );
 }
 
-function DispensePage({ onMessage }) {
+function DispensePage({ initialValues, onMessage }) {
   const [medicines, setMedicines] = useState([]);
-  const [patientId, setPatientId] = useState('');
+  const [patientId, setPatientId] = useState(initialValues?.patient_id ? String(initialValues.patient_id) : '');
   const [patientSearchKey, setPatientSearchKey] = useState(0);
   const [items, setItems] = useState([{ medicine_id: '', quantity: '1' }]);
   const [notes, setNotes] = useState('');
@@ -1777,7 +1813,7 @@ function DispensePage({ onMessage }) {
     <section className="content-section">
       <div className="page-heading"><div><p className="eyebrow">PHARMACY</p><h1>Dispense medicine</h1><p>Record an issue against a patient and update inventory.</p></div></div>
       {loading ? <p>Loading available medicines…</p> : <form className="table-card form-stack dispense-form" onSubmit={submit}>
-        <div className="form-field"><span>Patient</span><PatientSearchField initialRecord={null} key={patientSearchKey} onError={setError} onSelect={setPatientId} /></div>
+        <div className="form-field"><span>Patient</span><PatientSearchField initialRecord={initialValues} key={patientSearchKey} onError={setError} onSelect={setPatientId} /></div>
         {items.map((item, index) => <div className="dispense-line" key={index}>
           <label>Medicine<select required value={item.medicine_id} onChange={(event) => updateItem(index, 'medicine_id', event.target.value)}><option value="">Select medicine…</option>{medicines.map((medicine) => <option key={medicine.id} value={medicine.id}>{medicine.name}{medicine.strength ? ` · ${medicine.strength}` : ''} ({medicine.quantity_in_stock} {medicine.unit})</option>)}</select></label>
           <label>Quantity<input required min="1" max={medicines.find((medicine) => String(medicine.id) === item.medicine_id)?.quantity_in_stock || undefined} type="number" value={item.quantity} onChange={(event) => updateItem(index, 'quantity', event.target.value)} /></label>
