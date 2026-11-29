@@ -297,9 +297,8 @@ const resources = {
     title: 'Patient portal accounts',
     endpoint: '/portal/admin/accounts',
     columns: [
-      ['patient_code', 'Patient ID'],
       ['patient_name', 'Patient'],
-      ['phone', 'Phone'],
+      ['patient_code', 'Patient ID'],
       ['email', 'Email'],
       ['status', 'Status'],
       ['created_at', 'Registered'],
@@ -1240,6 +1239,7 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
         <div><p className="eyebrow">CLINIC WORKSPACE</p><h1>{heading}</h1><p>{data.total} records{kind === 'portalAccounts' && data.pending_count > 0 ? ` · ${data.pending_count} pending` : ''}</p></div>
         <div className="page-heading-actions">
           {kind === 'notifications' && data.total > 0 && <button className="secondary-button" onClick={markAllNotificationsRead} type="button">Mark all read</button>}
+          {kind === 'portalAccounts' && <button className="secondary-button" onClick={() => onNavigate('portalAnnouncements')} type="button">Announcements</button>}
           {kind === 'stock' && ['admin', 'pharmacist'].includes(user.role) && <button className="primary-button" onClick={() => onNavigate('pharmacy', {})} type="button">Add medicine</button>}
           {canCreate && <button className="primary-button" onClick={() => setFormOpen(true)} type="button"><span aria-hidden="true">+</span> Add {kind === 'appointments' ? 'appointment' : kind === 'portalAnnouncements' ? 'announcement' : kind.slice(0, -1)}</button>}
         </div>
@@ -1407,8 +1407,15 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
                           ? <span className={`badge badge--${record[field]}`}>{String(record[field] || '—').replace('_', ' ')}
                           </span>
                           : kind === 'billing' && field === 'patient_name' ? <>{record[field] || '—'}<small className="table-subtext">{record.patient_phone || ''}</small></>
+                            : kind === 'portalAccounts' && field === 'patient_name' ? <span className="portal-account-patient">
+                              <span className="portal-account-avatar">{photoUrl(record.photo)
+                                ? <img alt="" src={photoUrl(record.photo)} />
+                                : record.patient_name?.slice(0, 1).toUpperCase()}</span>
+                              <span><strong>{record[field] || '—'}</strong><small>{record.phone || ''}</small></span>
+                            </span>
                             : kind === 'billing' && ['total_amount', 'amount_paid', 'balance_due'].includes(field) ? formatCurrency(record[field])
                               : kind === 'billing' && field === 'created_at' ? String(record[field] || '').slice(0, 10) || '—'
+                              : kind === 'portalAccounts' && field === 'created_at' ? (record[field] ? new Date(record[field]).toLocaleDateString() : '—')
                                 : field === 'days_left' ? <span className={`badge badge--${Number(record[field]) <= 7 ? 'cancelled' : Number(record[field]) <= 30 ? 'pending' : 'active'}`}>{record[field]} days</span>
                             : field === 'is_published' ? <span className={`badge badge--${Number(record[field]) === 1 ? 'active' : 'inactive'}`}>{Number(record[field]) === 1 ? 'Published' : 'Draft'}</span>
                             : kind === 'notifications' && field === 'title' ? <><span aria-hidden="true" className="notification-title-icon">{navIcon('notifications')}</span> {record[field] || 'Notification'} {Number(record.is_read) !== 1 && <span className="badge badge--pending">New</span>}</>
@@ -1459,7 +1466,7 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
                     </tr>
                   ))
                   : <tr><td className="empty-state" colSpan={resource.columns.length + Number(Boolean(hasActions))}>
-                    {kind === 'stock' ? 'All stock levels are OK.' : kind === 'expiry' ? `No medicines expiring within ${appliedExpiryDays} days.` : 'No records found.'}
+                    {kind === 'stock' ? 'All stock levels are OK.' : kind === 'expiry' ? `No medicines expiring within ${appliedExpiryDays} days.` : kind === 'portalAccounts' ? 'No portal accounts found.' : 'No records found.'}
                   </td></tr>}
             </tbody>
           </table>
@@ -1895,7 +1902,7 @@ function ResourceDetails({
           </div>}
         </>}
         {kind === 'portalAccounts' && result?.account && <>
-          <div className="detail-person"><div><h3>{person.name}</h3><p>{person.patient_code} · {person.email}</p></div>
+          <div className="detail-person">{photoUrl(person.photo) && <img alt="" src={photoUrl(person.photo)} />}<div><h3>{person.name}</h3><p>{person.patient_code} · {person.email}</p></div>
             <span className={`badge badge--${person.status}`}>{person.status}</span>
           </div>
           <DetailSection title="Account information" entries={[

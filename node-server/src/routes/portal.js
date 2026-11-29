@@ -1174,7 +1174,7 @@ async function listPortalAccounts(req, res, next) {
     const [rows] = await pool.execute(
       `SELECT pa.id, pa.patient_id, pa.email, pa.status, pa.email_verified_at,
               pa.approved_by, pa.approved_at, pa.last_login_at, pa.created_at,
-              p.name AS patient_name, p.phone, p.gender,
+              p.name AS patient_name, p.phone, p.gender, p.photo,
               p.patient_id AS patient_code, p.date_of_birth, u.name AS approved_by_name
        FROM patient_accounts pa JOIN patients p ON p.id = pa.patient_id
        LEFT JOIN users u ON u.id = pa.approved_by
