@@ -718,7 +718,8 @@ async function getExpiring(req, res, next) {
       return res.status(400).json({ error: 'Days must be an integer between 0 and 3650' });
     }
     const [rows] = await getPool().execute(
-      `SELECT m.*, mc.name AS category_name
+      `SELECT m.*, mc.name AS category_name,
+              DATEDIFF(m.expiry_date, CURDATE()) AS days_left
        FROM medicines m
        LEFT JOIN medicine_categories mc ON mc.id = m.category_id
        WHERE m.deleted_at IS NULL

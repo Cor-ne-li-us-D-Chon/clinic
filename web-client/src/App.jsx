@@ -209,10 +209,14 @@ const resources = {
     columns: [
       ['medicine_code', 'Code'],
       ['name', 'Medicine'],
+      ['generic_name', 'Generic name'],
+      ['strength', 'Strength'],
       ['category_name', 'Category'],
       ['quantity_in_stock', 'In stock'],
       ['reorder_level', 'Reorder at'],
+      ['expiry_date', 'Expiry'],
     ],
+    actions: true,
   },
   expiry: {
     title: 'Expiry tracking',
@@ -220,9 +224,13 @@ const resources = {
     columns: [
       ['medicine_code', 'Code'],
       ['name', 'Medicine'],
+      ['strength', 'Strength'],
+      ['batch_number', 'Batch'],
       ['quantity_in_stock', 'In stock'],
       ['expiry_date', 'Expiry date'],
+      ['days_left', 'Days left'],
     ],
+    actions: true,
   },
   movements: {
     title: 'Stock movements',
@@ -914,6 +922,8 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   const [appliedUserFilters, setAppliedUserFilters] = useState(userFilters);
   const [portalAccountStatus, setPortalAccountStatus] = useState('');
   const [appliedPortalAccountStatus, setAppliedPortalAccountStatus] = useState('');
+  const [expiryDays, setExpiryDays] = useState('30');
+  const [appliedExpiryDays, setAppliedExpiryDays] = useState('30');
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(Boolean(initialFormValues));
   const [editingRecord, setEditingRecord] = useState(null);
@@ -957,6 +967,8 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         });
       } else if (kind === 'portalAccounts' && appliedPortalAccountStatus) {
         params.set('status', appliedPortalAccountStatus);
+      } else if (kind === 'expiry') {
+        params.set('days', appliedExpiryDays);
       }
       const result = await apiRequest(`${resource.endpoint}?${params}`);
       setData(Array.isArray(result)
@@ -969,7 +981,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
     }
   }
 
-  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters, appliedPatientFilters, appliedDoctorFilters, appliedBillingFilters, appliedMedicineFilters, appliedUserFilters, appliedPortalAccountStatus]);
+  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters, appliedPatientFilters, appliedDoctorFilters, appliedBillingFilters, appliedMedicineFilters, appliedUserFilters, appliedPortalAccountStatus, appliedExpiryDays]);
 
   useEffect(() => {
     if (kind !== 'appointments' || user.role === 'doctor') return undefined;
@@ -1124,6 +1136,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         <div><p className="eyebrow">CLINIC WORKSPACE</p><h1>{heading}</h1><p>{data.total} records{kind === 'portalAccounts' && data.pending_count > 0 ? ` · ${data.pending_count} pending` : ''}</p></div>
         <div className="page-heading-actions">
           {kind === 'notifications' && data.total > 0 && <button className="secondary-button" onClick={markAllNotificationsRead} type="button">Mark all read</button>}
+          {kind === 'stock' && ['admin', 'pharmacist'].includes(user.role) && <button className="primary-button" onClick={() => onNavigate('pharmacy', {})} type="button">Add medicine</button>}
           {canCreate && <button className="primary-button" onClick={() => setFormOpen(true)} type="button"><span aria-hidden="true">+</span> Add {kind === 'appointments' ? 'appointment' : kind === 'portalAnnouncements' ? 'announcement' : kind.slice(0, -1)}</button>}
         </div>
       </div>
@@ -1140,6 +1153,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
           if (kind === 'pharmacy') setAppliedMedicineFilters({ ...medicineFilters });
           if (kind === 'users') setAppliedUserFilters({ ...userFilters });
           if (kind === 'portalAccounts') setAppliedPortalAccountStatus(portalAccountStatus);
+          if (kind === 'expiry') setAppliedExpiryDays(expiryDays);
         }}>
           <label className="search-field"><span aria-hidden="true">⌕</span><input aria-label={`Search ${heading.toLowerCase()}`} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${heading.toLowerCase()}…`} value={search} /></label>
           {kind === 'appointments' && <>
@@ -1210,7 +1224,10 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
             <option value="">All statuses</option>
             {['pending', 'active', 'suspended'].map((status) => <option key={status} value={status}>{status}</option>)}
           </select></label>}
-          <button className="secondary-button" type="submit">{['appointments', 'patients', 'doctors', 'billing', 'pharmacy', 'users', 'portalAccounts'].includes(kind) ? 'Filter' : 'Search'}</button>
+          {kind === 'expiry' && <label>Show expiring within<select name="days" onChange={(event) => setExpiryDays(event.target.value)} value={expiryDays}>
+            {[7, 14, 30, 60, 90].map((days) => <option key={days} value={days}>{days} days</option>)}
+          </select></label>}
+          <button className="secondary-button" type="submit">{['appointments', 'patients', 'doctors', 'billing', 'pharmacy', 'users', 'portalAccounts', 'expiry'].includes(kind) ? 'Filter' : 'Search'}</button>
           {kind === 'appointments' && <button className="page-button" onClick={() => {
             setSearch('');
             setQuery('');
@@ -1223,6 +1240,13 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
             setQuery('');
             setPortalAccountStatus('');
             setAppliedPortalAccountStatus('');
+            setPage(1);
+          }} type="button">Clear</button>}
+          {kind === 'expiry' && <button className="page-button" onClick={() => {
+            setSearch('');
+            setQuery('');
+            setExpiryDays('30');
+            setAppliedExpiryDays('30');
             setPage(1);
           }} type="button">Clear</button>}
           {kind === 'users' && <button className="page-button" onClick={() => {
@@ -1278,7 +1302,8 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                         <td key={field}>{field === 'status' || field === 'payment_status'
                           ? <span className={`badge badge--${record[field]}`}>{String(record[field] || '—').replace('_', ' ')}
                           </span>
-                          : field === 'is_published' ? <span className={`badge badge--${Number(record[field]) === 1 ? 'active' : 'inactive'}`}>{Number(record[field]) === 1 ? 'Published' : 'Draft'}</span>
+                          : field === 'days_left' ? <span className={`badge badge--${Number(record[field]) <= 7 ? 'cancelled' : Number(record[field]) <= 30 ? 'pending' : 'active'}`}>{record[field]} days</span>
+                            : field === 'is_published' ? <span className={`badge badge--${Number(record[field]) === 1 ? 'active' : 'inactive'}`}>{Number(record[field]) === 1 ? 'Published' : 'Draft'}</span>
                             : field === 'is_read' ? (record[field] ? 'Yes' : 'No')
                               : field === 'last_login_at' ? (record[field] ? new Date(record[field]).toLocaleString() : 'Never')
                                 : record[field] || '—'}</td>
@@ -1293,7 +1318,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                         {kind === 'patients' && ['admin', 'receptionist'].includes(user.role) && <button className="page-button" onClick={() => setPatientCard(record)} type="button">Print card</button>}
                         {kind === 'notifications' && <button className="page-button" disabled={Boolean(record.is_read)} onClick={() => runAction(record, 'read')} type="button">{record.is_read ? 'Read' : 'Mark read'}</button>}
                         {kind === 'users' && <button className="page-button" disabled={Number(record.id) === Number(user.id)} onClick={() => runAction(record, 'toggle')} type="button">{Number(record.id) === Number(user.id) ? 'Current account' : record.status === 'active' ? 'Deactivate' : 'Activate'}</button>}
-                        {kind === 'pharmacy' && <button className="page-button" onClick={() => setStockMedicine(record)} type="button">Adjust stock</button>}
+                        {['pharmacy', 'stock', 'expiry'].includes(kind) && <button className="page-button" onClick={() => setStockMedicine(record)} type="button">Adjust stock</button>}
                         {kind === 'doctors' && <button className="page-button" onClick={() => setScheduleDoctor(record)} type="button">Schedule</button>}
                         {kind === 'billing' && <>
                           <button className="page-button" onClick={() => setInvoiceId(record.id)} type="button">Details / print</button>
@@ -1315,7 +1340,9 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                       </td>}
                     </tr>
                   ))
-                  : <tr><td className="empty-state" colSpan={resource.columns.length + Number(Boolean(hasActions))}>No records found.</td></tr>}
+                  : <tr><td className="empty-state" colSpan={resource.columns.length + Number(Boolean(hasActions))}>
+                    {kind === 'stock' ? 'All stock levels are OK.' : kind === 'expiry' ? `No medicines expiring within ${appliedExpiryDays} days.` : 'No records found.'}
+                  </td></tr>}
             </tbody>
           </table>
         </div>
