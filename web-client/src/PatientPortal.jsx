@@ -417,7 +417,7 @@ export default function PatientPortal() {
           <h1>{authMode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
           <p className="login-subtitle">{authMode === 'login' ? 'Sign in to view your care and appointments.' : 'Register with the patient ID provided by the clinic.'}</p>
           <form className="form-stack" onSubmit={submitAuth}>
-            {authMode === 'register' && <label>Patient ID<input required value={form.patient_code} onChange={(event) => setForm({ ...form, patient_code: event.target.value })} /></label>}
+            {authMode === 'register' && <label>Patient ID<input autoComplete="off" required value={form.patient_code} onChange={(event) => setForm({ ...form, patient_code: event.target.value.toUpperCase() })} /></label>}
             <label>Email address<input autoComplete="username" required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
             <label>Password<input autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} required type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
             {authMode === 'register' && <label>Confirm password<input autoComplete="new-password" required type="password" value={form.password_confirmation} onChange={(event) => setForm({ ...form, password_confirmation: event.target.value })} /></label>}
