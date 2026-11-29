@@ -3,6 +3,7 @@ const express = require('express');
 const { getPool } = require('../config/database');
 const { authenticate } = require('../middleware/auth');
 const { createImageUpload, removeUploadedImage } = require('../services/uploads');
+const { clearRememberCookie } = require('../services/staffRemember');
 
 const router = express.Router();
 const uploadAvatar = createImageUpload('avatars', 2 * 1024 * 1024);
@@ -103,7 +104,11 @@ router.post('/password', async (req, res, next) => {
       return res.status(400).json({ error: 'Current password is incorrect' });
     }
     const password = await bcrypt.hash(newPassword, 12);
-    await pool.execute('UPDATE users SET password = ?, updated_at = NOW() WHERE id = ?', [password, req.user.id]);
+    await pool.execute(
+      'UPDATE users SET password = ?, remember_token = NULL, updated_at = NOW() WHERE id = ?',
+      [password, req.user.id],
+    );
+    clearRememberCookie(res);
     return res.json({ success: true });
   } catch (error) {
     return next(error);

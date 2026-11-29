@@ -139,5 +139,6 @@ before routing live clinic traffic to this service.
 - Deployment is intentionally deferred. The Node application has not been
   validated against a populated MySQL database or deployed to Render/Vercel.
 
-The API and frontend checks can be run with `npm run check` and `npm test` from
-`node-server/`, and `npm run build` from `web-client/`.
+The API checks can be run with `npm run verify` from `node-server/`. Frontend
+checks and production build can be run with `npm test` and `npm run build`
+from `web-client/`.
