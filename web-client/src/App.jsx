@@ -595,6 +595,15 @@ function Dashboard({ user, onNavigate }) {
     <section className="content-section">
       <div className="page-heading">
         <div><p className="eyebrow">OVERVIEW</p><h1>{greeting}, {firstName}!</h1><p>{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {user.roleName || user.role}</p></div>
+        <div className="page-heading-actions">
+          {['admin', 'receptionist'].includes(user.role) && <>
+            <button className="primary-button" onClick={() => onNavigate('patients', {})} type="button">New patient</button>
+            <button className="secondary-button" onClick={() => onNavigate('appointments', {})} type="button">Book appointment</button>
+          </>}
+          {user.role === 'doctor' && <button className="primary-button" onClick={() => onNavigate('appointments')} type="button">My schedule</button>}
+          {user.role === 'pharmacist' && <button className="primary-button" onClick={() => onNavigate('dispense')} type="button">Dispense medicine</button>}
+          {user.role === 'accountant' && <button className="primary-button" onClick={() => onNavigate('billing', {})} type="button">New invoice</button>}
+        </div>
       </div>
       {dashboard?.error && <p className="form-error" role="alert">{dashboard.error}</p>}
       <div className="stat-grid">
