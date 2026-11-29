@@ -346,6 +346,7 @@ export default function App() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [connectionError, setConnectionError] = useState('');
   const [activePage, setActivePage] = useState('dashboard');
+  const [formLaunch, setFormLaunch] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -382,6 +383,7 @@ export default function App() {
       const data = await apiRequest('/auth/login', { method: 'POST', body: credentials });
       setUser(data.user);
       setActivePage('dashboard');
+      setFormLaunch(null);
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -401,6 +403,12 @@ export default function App() {
       await initializeCsrf().catch(() => {});
       setBusy(false);
     }
+  }
+
+  function navigateToPage(page, initialFormValues = null) {
+    setActivePage(page);
+    setFormLaunch(initialFormValues ? { page, values: initialFormValues } : null);
+    setMessage('');
   }
 
   if (checkingSession) {
@@ -432,7 +440,7 @@ export default function App() {
             <button
               className={`nav-item ${activePage === item.id ? 'nav-item--active' : ''}`}
               key={item.id}
-              onClick={() => { setActivePage(item.id); setMessage(''); }}
+              onClick={() => navigateToPage(item.id)}
               type="button"
             >
               <span className="nav-icon" aria-hidden="true">{navIcon(item.id)}</span>
@@ -456,7 +464,7 @@ export default function App() {
         </header>
         {message && <div className="notice" role="alert">{message}</div>}
         {activePage === 'dashboard'
-          ? <Dashboard user={user} onNavigate={setActivePage} />
+          ? <Dashboard user={user} onNavigate={navigateToPage} />
           : activePage === 'dispense'
             ? <DispensePage onMessage={setMessage} />
           : activePage === 'appointmentCalendar'
@@ -471,7 +479,14 @@ export default function App() {
               ? <SettingsPage onMessage={setMessage} />
               : activePage === 'profile'
                 ? <ProfilePage onMessage={setMessage} onUserUpdate={setUser} />
-                : <ResourcePage key={activePage} kind={activePage} user={user} onMessage={setMessage} />}
+                : <ResourcePage
+                  key={activePage}
+                  kind={activePage}
+                  user={user}
+                  initialFormValues={formLaunch?.page === activePage ? formLaunch.values : null}
+                  onNavigate={navigateToPage}
+                  onMessage={setMessage}
+                />}
       </main>
     </div>
   );
@@ -855,14 +870,14 @@ function localDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function ResourcePage({ kind, user, onMessage }) {
+function ResourcePage({ kind, user, initialFormValues, onNavigate, onMessage }) {
   const resource = resources[kind];
   const [data, setData] = useState({ data: [], total: 0, current_page: 1, last_page: 1 });
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [formOpen, setFormOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(Boolean(initialFormValues));
   const [editingRecord, setEditingRecord] = useState(null);
   const [paymentInvoice, setPaymentInvoice] = useState(null);
   const [scheduleDoctor, setScheduleDoctor] = useState(null);
@@ -892,6 +907,7 @@ function ResourcePage({ kind, user, onMessage }) {
       const body = kind === 'billing'
         ? {
           patient_id: values.patient_id,
+          appointment_id: values.appointment_id || null,
           items: [{
             description: values.description,
             item_type: values.item_type,
@@ -1059,7 +1075,15 @@ function ResourcePage({ kind, user, onMessage }) {
         </div>
       </div>
 
-      {formOpen && <ResourceForm kind={kind} resource={resource} user={user} initialRecord={editingRecord} onClose={() => { setFormOpen(false); setEditingRecord(null); }} onSubmit={submitForm} />}
+      {formOpen && <ResourceForm
+        kind={kind}
+        resource={resource}
+        user={user}
+        initialRecord={editingRecord}
+        prefillValues={initialFormValues}
+        onClose={() => { setFormOpen(false); setEditingRecord(null); }}
+        onSubmit={submitForm}
+      />}
       {paymentInvoice && <PaymentForm
         invoice={paymentInvoice}
         onClose={() => setPaymentInvoice(null)}
@@ -1087,6 +1111,31 @@ function ResourcePage({ kind, user, onMessage }) {
         kind={detailResource.kind}
         id={detailResource.id}
         onClose={() => setDetailResource(null)}
+        onCreateRecord={(appointment) => {
+          setDetailResource(null);
+          onNavigate('records', {
+            appointment_id: appointment.id,
+            patient_id: appointment.patient_id,
+            patient_name: appointment.patient_name,
+            patient_code: appointment.patient_code,
+            doctor_id: appointment.doctor_id,
+            visit_date: String(appointment.appointment_date).slice(0, 10),
+          });
+        }}
+        onCreateInvoice={(appointment) => {
+          setDetailResource(null);
+          onNavigate('billing', {
+            appointment_id: appointment.id,
+            patient_id: appointment.patient_id,
+            patient_name: appointment.patient_name,
+            patient_code: appointment.patient_code,
+            description: `Consultation with Dr. ${appointment.doctor_name || ''}`.trim(),
+            item_type: 'consultation',
+            quantity: '1',
+            unit_price: String(appointment.consultation_fee || 0),
+          });
+        }}
+        canCreateInvoice={['admin', 'receptionist'].includes(user.role)}
       />}
     </section>
   );
@@ -1130,7 +1179,7 @@ function PatientCardPrint({ patient, onClose }) {
   );
 }
 
-function ResourceDetails({ kind, id, onClose }) {
+function ResourceDetails({ kind, id, onClose, onCreateRecord, onCreateInvoice, canCreateInvoice }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const endpoint = {
@@ -1262,6 +1311,10 @@ function ResourceDetails({ kind, id, onClose }) {
             ['Reason', person.reason], ['Notes', person.notes],
             ['Rejection reason', person.rejection_reason], ['Cancellation reason', person.cancellation_reason],
           ]} />
+          {person.status === 'completed' && <div className="form-actions">
+            <button className="secondary-button" onClick={() => onCreateRecord(person)} type="button">Add medical record</button>
+            {canCreateInvoice && <button className="primary-button" onClick={() => onCreateInvoice(person)} type="button">Create invoice</button>}
+          </div>}
         </>}
         {kind === 'portalAccounts' && result?.account && <>
           <div className="detail-person"><div><h3>{person.name}</h3><p>{person.patient_code} · {person.email}</p></div>
@@ -1348,17 +1401,20 @@ function calculateAge(dateOfBirth) {
     - (today.getMonth() + 1 < month || (today.getMonth() + 1 === month && today.getDate() < day) ? 1 : 0));
 }
 
-function ResourceForm({ kind, resource, user, initialRecord, onClose, onSubmit }) {
-  const initialValues = Object.fromEntries(resource.fields.map((field) => [
-    field.name,
-    initialRecord?.[field.name] == null
+function ResourceForm({ kind, resource, user, initialRecord, prefillValues, onClose, onSubmit }) {
+  const initialValues = Object.fromEntries(resource.fields.map((field) => {
+    const value = initialRecord?.[field.name] ?? prefillValues?.[field.name];
+    return [field.name, value == null
       ? field.initial || (kind === 'appointments' && field.name === 'appointment_date' ? localDateKey(new Date()) : '')
-      : (field.name === 'vital_signs' && typeof initialRecord[field.name] === 'object'
-        ? JSON.stringify(initialRecord[field.name], null, 2)
+      : (field.name === 'vital_signs' && typeof value === 'object'
+        ? JSON.stringify(value, null, 2)
         : (field.name === 'appointment_time'
-          ? String(initialRecord[field.name]).slice(0, 5)
-          : String(initialRecord[field.name]))),
-  ]));
+          ? String(value).slice(0, 5)
+          : String(value)))];
+  }));
+  if (prefillValues?.appointment_id != null) {
+    initialValues.appointment_id = String(prefillValues.appointment_id);
+  }
   const [values, setValues] = useState(initialValues);
   const [photoFile, setPhotoFile] = useState(null);
   const [options, setOptions] = useState({ doctors: [], roles: [], categories: [], departments: [], doctorUsers: [] });
@@ -1457,7 +1513,7 @@ function ResourceForm({ kind, resource, user, initialRecord, onClose, onSubmit }
               ? <div className="form-field" key={field.name}>
                   <span>{field.label}</span>
                   <PatientSearchField
-                    initialRecord={initialRecord}
+                    initialRecord={initialRecord || prefillValues}
                     onError={setError}
                     onSelect={(patientId) => setValues((current) => ({ ...current, [field.name]: patientId }))}
                   />
