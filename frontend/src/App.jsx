@@ -2133,6 +2133,16 @@ function ResourceForm({ kind, resource, user, initialRecord, prefillValues, onCl
     : values.discount_type === 'fixed' ? Number(values.discount_value) || 0 : 0;
   const invoiceTax = Math.max(0, invoiceSubtotal - invoiceDiscount) * (Number(values.tax_rate) || 0) / 100;
   const invoiceTotal = Math.max(0, invoiceSubtotal - invoiceDiscount) + invoiceTax;
+  const resourceLabel = {
+    patients: 'patient',
+    doctors: 'doctor',
+    appointments: 'appointment',
+    records: 'medical record',
+    pharmacy: 'medicine',
+    pharmacyCategories: 'medicine category',
+    users: 'user',
+    portalAnnouncements: 'announcement',
+  }[kind] || kind.slice(0, -1);
 
   function updateInvoiceItem(index, field, value) {
     setInvoiceItems((current) => current.map((item, itemIndex) => (
@@ -2222,10 +2232,15 @@ function ResourceForm({ kind, resource, user, initialRecord, prefillValues, onCl
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section aria-labelledby="form-title" aria-modal="true" className="modal" role="dialog">
-        <div className="modal-heading"><div><p className="eyebrow">NEW RECORD</p><h2 id="form-title">{kind === 'billing' ? 'New invoice' : `Add ${kind === 'appointments' ? 'appointment' : kind.slice(0, -1)}`}</h2></div><button className="icon-button" onClick={onClose} type="button" aria-label="Close">×</button></div>
+        <div className="modal-heading"><div><p className="eyebrow">{initialRecord ? 'EDIT RECORD' : 'NEW RECORD'}</p><h2 id="form-title">{kind === 'billing' ? 'New invoice' : `${initialRecord ? 'Edit' : 'Add'} ${resourceLabel}`}</h2></div><button className="icon-button" onClick={onClose} type="button" aria-label="Close">×</button></div>
         <form className="form-stack" onSubmit={submit}>
           <div className="form-grid">
+            {kind === 'records' && initialRecord && <>
+              <label className="form-field">Patient<input readOnly value={initialRecord.patient_name || ''} /></label>
+              <label className="form-field">Doctor<input readOnly value={initialRecord.doctor_name || ''} /></label>
+            </>}
             {resource.fields.filter((field) => !(kind === 'pharmacy' && initialRecord && field.name === 'quantity_in_stock')
+              && !(kind === 'records' && initialRecord && ['patient_id', 'doctor_id'].includes(field.name))
               && !(kind === 'doctors' && user.role !== 'admin' && field.name === 'user_id')).map((field) => field.type === 'patients'
               ? <div className="form-field" key={field.name}>
                   <span>{field.label}</span>
