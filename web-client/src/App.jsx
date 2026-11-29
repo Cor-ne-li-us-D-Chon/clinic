@@ -317,6 +317,7 @@ const resources = {
       ['is_published', 'Visibility'],
       ['expires_at', 'Expires'],
       ['created_by_name', 'Created by'],
+      ['created_at', 'Created'],
     ],
     fields: [
       { name: 'title', label: 'Title', required: true },
@@ -840,6 +841,39 @@ function formatCurrency(value) {
   return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'RWF', maximumFractionDigits: 0 }).format(Number(value) || 0);
 }
 
+function formatTimeAgo(value) {
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return '—';
+  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} minutes ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} hours ago`;
+  if (seconds < 604800) return `${Math.floor(seconds / 86400)} days ago`;
+  if (seconds < 2592000) return `${Math.floor(seconds / 604800)} weeks ago`;
+  if (seconds < 31536000) return `${Math.floor(seconds / 2592000)} months ago`;
+  return `${Math.floor(seconds / 31536000)} years ago`;
+}
+
+function isAnnouncementExpired(record) {
+  const expiry = record.expires_at ? new Date(record.expires_at).getTime() : NaN;
+  return Number.isFinite(expiry) && expiry < Date.now();
+}
+
+function announcementTypeClass(type) {
+  return {
+    info: 'badge--announcement-info',
+    warning: 'badge--announcement-warning',
+    success: 'badge--announcement-success',
+    danger: 'badge--announcement-danger',
+  }[type] || '';
+}
+
+function truncateText(value, length) {
+  const text = String(value || '');
+  const characters = Array.from(text);
+  return characters.length > length ? `${characters.slice(0, length).join('')}...` : text || '—';
+}
+
 function formatCompactCurrency(value) {
   return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(Number(value) || 0);
 }
@@ -1240,6 +1274,7 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
         <div className="page-heading-actions">
           {kind === 'notifications' && data.total > 0 && <button className="secondary-button" onClick={markAllNotificationsRead} type="button">Mark all read</button>}
           {kind === 'portalAccounts' && <button className="secondary-button" onClick={() => onNavigate('portalAnnouncements')} type="button">Announcements</button>}
+          {kind === 'portalAnnouncements' && <button className="secondary-button" onClick={() => onNavigate('portalAccounts')} type="button">Back to accounts</button>}
           {kind === 'stock' && ['admin', 'pharmacist'].includes(user.role) && <button className="primary-button" onClick={() => onNavigate('pharmacy', {})} type="button">Add medicine</button>}
           {canCreate && <button className="primary-button" onClick={() => setFormOpen(true)} type="button"><span aria-hidden="true">+</span> Add {kind === 'appointments' ? 'appointment' : kind === 'portalAnnouncements' ? 'announcement' : kind.slice(0, -1)}</button>}
         </div>
@@ -1401,7 +1436,11 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
                 ? <tr><td className="empty-state" colSpan={resource.columns.length + Number(Boolean(hasActions))}>Loading records…</td></tr>
                 : data.data.length
                   ? data.data.map((record) => (
-                    <tr className={kind === 'notifications' && Number(record.is_read) !== 1 ? 'notification-row--unread' : ''} key={record.id}>
+                    <tr className={kind === 'notifications' && Number(record.is_read) !== 1
+                      ? 'notification-row--unread'
+                      : kind === 'portalAnnouncements' && (Number(record.is_published) !== 1 || isAnnouncementExpired(record))
+                        ? 'announcement-row--inactive'
+                        : ''} key={record.id}>
                       {resource.columns.map(([field]) => (
                         <td className={kind === 'notifications' && field === 'message' ? 'notification-message' : undefined} key={field}>{field === 'status' || field === 'payment_status'
                           ? <span className={`badge badge--${record[field]}`}>{String(record[field] || '—').replace('_', ' ')}
@@ -1413,11 +1452,15 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
                                 : record.patient_name?.slice(0, 1).toUpperCase()}</span>
                               <span><strong>{record[field] || '—'}</strong><small>{record.phone || ''}</small></span>
                             </span>
+                            : kind === 'portalAnnouncements' && field === 'body' ? truncateText(record[field], 80)
+                              : kind === 'portalAnnouncements' && field === 'type' ? <span className={`badge ${announcementTypeClass(record[field])}`}>{record[field] || '—'}</span>
+                                : kind === 'portalAnnouncements' && field === 'expires_at' ? (record[field] ? new Date(record[field]).toLocaleDateString() : '—')
+                                  : kind === 'portalAnnouncements' && field === 'created_at' ? formatTimeAgo(record[field])
                             : kind === 'billing' && ['total_amount', 'amount_paid', 'balance_due'].includes(field) ? formatCurrency(record[field])
                               : kind === 'billing' && field === 'created_at' ? String(record[field] || '').slice(0, 10) || '—'
                               : kind === 'portalAccounts' && field === 'created_at' ? (record[field] ? new Date(record[field]).toLocaleDateString() : '—')
                                 : field === 'days_left' ? <span className={`badge badge--${Number(record[field]) <= 7 ? 'cancelled' : Number(record[field]) <= 30 ? 'pending' : 'active'}`}>{record[field]} days</span>
-                            : field === 'is_published' ? <span className={`badge badge--${Number(record[field]) === 1 ? 'active' : 'inactive'}`}>{Number(record[field]) === 1 ? 'Published' : 'Draft'}</span>
+                            : field === 'is_published' ? <span className={`badge badge--${kind === 'portalAnnouncements' && isAnnouncementExpired(record) ? 'cancelled' : Number(record[field]) === 1 ? 'active' : 'inactive'}`}>{kind === 'portalAnnouncements' && isAnnouncementExpired(record) ? 'Expired' : Number(record[field]) === 1 ? 'Published' : 'Draft'}</span>
                             : kind === 'notifications' && field === 'title' ? <><span aria-hidden="true" className="notification-title-icon">{navIcon('notifications')}</span> {record[field] || 'Notification'} {Number(record.is_read) !== 1 && <span className="badge badge--pending">New</span>}</>
                               : kind === 'notifications' && field === 'is_read' ? <span className={`badge badge--${Number(record[field]) === 1 ? 'active' : 'pending'}`}>{Number(record[field]) === 1 ? 'Read' : 'Unread'}</span>
                                 : kind === 'notifications' && field === 'created_at' ? (record[field] ? new Date(record[field]).toLocaleString() : '—')
@@ -1466,7 +1509,7 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
                     </tr>
                   ))
                   : <tr><td className="empty-state" colSpan={resource.columns.length + Number(Boolean(hasActions))}>
-                    {kind === 'stock' ? 'All stock levels are OK.' : kind === 'expiry' ? `No medicines expiring within ${appliedExpiryDays} days.` : kind === 'portalAccounts' ? 'No portal accounts found.' : 'No records found.'}
+                    {kind === 'stock' ? 'All stock levels are OK.' : kind === 'expiry' ? `No medicines expiring within ${appliedExpiryDays} days.` : kind === 'portalAccounts' ? 'No portal accounts found.' : kind === 'portalAnnouncements' ? 'No announcements yet. Create your first one.' : 'No records found.'}
                   </td></tr>}
             </tbody>
           </table>

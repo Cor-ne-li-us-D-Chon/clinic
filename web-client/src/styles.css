@@ -923,6 +923,10 @@ tbody tr:last-child td {
   background: #f5f8ff;
 }
 
+.announcement-row--inactive {
+  opacity: 0.55;
+}
+
 .notification-title-icon {
   display: inline-block;
   margin-right: 5px;
@@ -963,6 +967,26 @@ tbody tr:last-child td {
 .badge--on_leave {
   background: #fff3df;
   color: #a56b15;
+}
+
+.badge--announcement-info {
+  background: #e8f2ff;
+  color: #2867a7;
+}
+
+.badge--announcement-warning {
+  background: #fff3df;
+  color: #a56b15;
+}
+
+.badge--announcement-success {
+  background: #e6f5ee;
+  color: #27835f;
+}
+
+.badge--announcement-danger {
+  background: #fcecec;
+  color: #af5353;
 }
 
 .badge--inactive,
