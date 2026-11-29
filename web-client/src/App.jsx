@@ -2294,15 +2294,30 @@ function ReportsPage({ onMessage }) {
     : reportData?.rows || reportData?.medicines || reportData?.daily || [];
   const dailyRevenue = report === 'revenue' && Array.isArray(reportData?.daily) ? reportData.daily : [];
   const maxDailyRevenue = Math.max(0, ...dailyRevenue.map((row) => Number(row.revenue) || 0));
-  const columns = rows.length ? Object.keys(rows[0]).filter((key) => !['password', 'deleted_at'].includes(key)) : [];
+  const columns = {
+    patients: [['patient_id', 'Patient ID'], ['name', 'Name'], ['phone', 'Phone'], ['gender', 'Gender'], ['date_of_birth', 'Age'], ['status', 'Status'], ['created_at', 'Registered']],
+    appointments: [['reference_no', 'Reference'], ['patient_name', 'Patient'], ['doctor_name', 'Doctor'], ['appointment_date', 'Date'], ['type', 'Type'], ['status', 'Status']],
+    doctors: [['name', 'Doctor'], ['specialization', 'Specialization'], ['department_name', 'Department'], ['total_appointments', 'Total appointments'], ['completed', 'Completed'], ['status', 'Status']],
+    pharmacy: [['medicine_code', 'Code'], ['name', 'Medicine'], ['category_name', 'Category'], ['quantity_in_stock', 'Stock'], ['total_dispensed', 'Dispensed'], ['price_per_unit', 'Price/unit'], ['status', 'Status']],
+    billing: [['invoice_no', 'Invoice'], ['patient_name', 'Patient'], ['total_amount', 'Total'], ['amount_paid', 'Paid'], ['balance_due', 'Balance'], ['payment_status', 'Status'], ['created_at', 'Date']],
+    revenue: [['date', 'Date'], ['revenue', 'Revenue'], ['transactions', 'Transactions']],
+  }[report].map(([key, label]) => ({ key, label }));
   const totals = reportData?.totals;
   const breakdown = report === 'patients'
     ? reportData?.by_gender?.map((item) => `${item.gender}: ${item.cnt}`)
     : report === 'appointments'
       ? reportData?.by_status?.map((item) => `${item.status.replaceAll('_', ' ')}: ${item.cnt}`)
       : report === 'revenue'
-        ? reportData?.by_method?.map((item) => `${item.payment_method.replaceAll('_', ' ')}: ${item.total} (${item.cnt})`)
+        ? reportData?.by_method?.map((item) => `${item.payment_method.replaceAll('_', ' ')}: ${formatCurrency(item.total)} (${item.cnt})`)
         : [];
+  const emptyReportMessage = {
+    patients: 'No data for selected period.',
+    appointments: 'No data for selected period.',
+    doctors: 'No doctors found.',
+    pharmacy: 'No data found.',
+    billing: 'No data for selected period.',
+    revenue: 'No revenue data for selected period.',
+  }[report];
 
   async function exportCsv() {
     setExporting(true);
@@ -2367,8 +2382,8 @@ function ReportsPage({ onMessage }) {
             <h2>Carepoint Clinic — {labels[report]} Report</h2>
             <p>Period: {dateFrom} to {dateTo}</p>
           </header>
-          {typeof reportData?.total === 'number' && <p className="report-summary">Total: {reportData.total}</p>}
-          {totals && <p className="report-summary">Total billed: {totals.total} · Paid: {totals.paid} · Balance: {totals.balance}</p>}
+          {typeof reportData?.total === 'number' && <p className="report-summary">{report === 'revenue' ? 'Total revenue' : 'Total'}: {report === 'revenue' ? formatCurrency(reportData.total) : reportData.total}</p>}
+          {totals && <p className="report-summary">Total billed: {formatCurrency(totals.total)} · Paid: {formatCurrency(totals.paid)} · Balance: {formatCurrency(totals.balance)}</p>}
           {breakdown?.length > 0 && <p className="report-summary">Breakdown: {breakdown.join(' · ')}</p>}
           {report === 'revenue' && <section className="revenue-chart-card" aria-label="Daily revenue">
             <h2>Daily Revenue</h2>
@@ -2390,12 +2405,22 @@ function ReportsPage({ onMessage }) {
           </section>}
           <div className="table-scroll">
             <table>
-              <thead><tr>{columns.map((column) => <th key={column}>{column.replaceAll('_', ' ')}</th>)}</tr></thead>
+              <thead><tr>{columns.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead>
               <tbody>{loading
                 ? <tr><td className="empty-state" colSpan={Math.max(columns.length, 1)}>Loading report…</td></tr>
                 : rows.length
-                  ? rows.map((row, index) => <tr key={row.id || row.date || index}>{columns.map((column) => <td key={column}>{row[column] == null ? '—' : typeof row[column] === 'object' ? JSON.stringify(row[column]) : String(row[column])}</td>)}</tr>)
-                  : <tr><td className="empty-state" colSpan={Math.max(columns.length, 1)}>No report data for this period.</td></tr>}
+                  ? rows.map((row, index) => <tr key={row.id || row.patient_id || row.reference_no || row.invoice_no || row.medicine_code || row.date || index}>{columns.map(({ key }) => {
+                    const value = row[key];
+                    if (value == null) return <td key={key}>—</td>;
+                    if (key === 'date_of_birth') return <td key={key}>{calculateAge(value) ?? '—'}</td>;
+                    if (key === 'name' && report === 'pharmacy') return <td key={key}>{value}{row.strength ? ` · ${row.strength}` : ''}</td>;
+                    if (['total_amount', 'amount_paid', 'balance_due', 'price_per_unit', 'revenue'].includes(key)) return <td key={key}>{formatCurrency(value)}</td>;
+                    if (['appointment_date', 'created_at', 'date'].includes(key)) return <td key={key}>{String(value).slice(0, 10)}</td>;
+                    if (key === 'type') return <td key={key}>{String(value).replaceAll('_', ' ')}</td>;
+                    if (key === 'status' || key === 'payment_status') return <td key={key}><span className={`badge badge--${value}`}>{String(value).replaceAll('_', ' ')}</span></td>;
+                    return <td key={key}>{String(value)}</td>;
+                  })}</tr>)
+                  : <tr><td className="empty-state" colSpan={Math.max(columns.length, 1)}>{emptyReportMessage}</td></tr>}
               </tbody>
             </table>
           </div>

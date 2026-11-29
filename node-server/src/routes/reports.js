@@ -335,18 +335,8 @@ async function patientReport(req, res, next) {
     const filters = getDateFilters(req);
     const error = validateDateFilters(filters);
     if (error) return res.status(400).json({ error });
-    const pool = getPool();
-    const [rows] = await pool.execute(
-      `SELECT * FROM patients WHERE deleted_at IS NULL
-       AND DATE(created_at) BETWEEN ? AND ? ORDER BY created_at DESC`,
-      [filters.date_from, filters.date_to],
-    );
-    const [byGender] = await pool.execute(
-      `SELECT gender, COUNT(*) AS cnt FROM patients WHERE deleted_at IS NULL
-       AND DATE(created_at) BETWEEN ? AND ? GROUP BY gender`,
-      [filters.date_from, filters.date_to],
-    );
-    return res.json({ pageTitle: 'Patient Report', data: { rows, total: rows.length, by_gender: byGender }, filters });
+    const data = await patientData(filters);
+    return res.json({ pageTitle: 'Patient Report', data, filters });
   } catch (error) {
     return next(error);
   }
@@ -357,22 +347,8 @@ async function appointmentReport(req, res, next) {
     const filters = getDateFilters(req);
     const error = validateDateFilters(filters);
     if (error) return res.status(400).json({ error });
-    const pool = getPool();
-    const [rows] = await pool.execute(
-      `SELECT a.*, p.name AS patient_name, d.name AS doctor_name
-       FROM appointments a
-       LEFT JOIN patients p ON p.id = a.patient_id
-       LEFT JOIN doctors d ON d.id = a.doctor_id
-       WHERE a.deleted_at IS NULL AND a.appointment_date BETWEEN ? AND ?
-       ORDER BY a.appointment_date DESC`,
-      [filters.date_from, filters.date_to],
-    );
-    const [byStatus] = await pool.execute(
-      `SELECT status, COUNT(*) AS cnt FROM appointments
-       WHERE deleted_at IS NULL AND appointment_date BETWEEN ? AND ? GROUP BY status`,
-      [filters.date_from, filters.date_to],
-    );
-    return res.json({ pageTitle: 'Appointment Report', data: { rows, total: rows.length, by_status: byStatus }, filters });
+    const data = await appointmentData(filters);
+    return res.json({ pageTitle: 'Appointment Report', data, filters });
   } catch (error) {
     return next(error);
   }
@@ -401,22 +377,8 @@ async function billingReport(req, res, next) {
     const filters = getDateFilters(req);
     const error = validateDateFilters(filters);
     if (error) return res.status(400).json({ error });
-    const pool = getPool();
-    const [rows] = await pool.execute(
-      `SELECT i.*, p.name AS patient_name
-       FROM invoices i LEFT JOIN patients p ON p.id = i.patient_id
-       WHERE i.deleted_at IS NULL AND DATE(i.created_at) BETWEEN ? AND ?
-       ORDER BY i.created_at DESC`,
-      [filters.date_from, filters.date_to],
-    );
-    const [totals] = await pool.execute(
-      `SELECT COALESCE(SUM(total_amount), 0) AS total,
-              COALESCE(SUM(amount_paid), 0) AS paid,
-              COALESCE(SUM(balance_due), 0) AS balance
-       FROM invoices WHERE deleted_at IS NULL AND DATE(created_at) BETWEEN ? AND ?`,
-      [filters.date_from, filters.date_to],
-    );
-    return res.json({ pageTitle: 'Billing Report', data: { rows, total: rows.length, totals: totals[0] }, filters });
+    const data = await billingData(filters);
+    return res.json({ pageTitle: 'Billing Report', data, filters });
   } catch (error) {
     return next(error);
   }
@@ -600,7 +562,8 @@ async function pharmacyData() {
 async function patientData(filters) {
   const pool = getPool();
   const [rows] = await pool.execute(
-    `SELECT * FROM patients WHERE deleted_at IS NULL
+    `SELECT patient_id, name, phone, gender, date_of_birth, status, created_at
+     FROM patients WHERE deleted_at IS NULL
      AND DATE(created_at) BETWEEN ? AND ? ORDER BY created_at DESC`,
     [filters.date_from, filters.date_to],
   );
@@ -615,7 +578,8 @@ async function patientData(filters) {
 async function appointmentData(filters) {
   const pool = getPool();
   const [rows] = await pool.execute(
-    `SELECT a.*, p.name AS patient_name, d.name AS doctor_name
+    `SELECT a.reference_no, a.appointment_date, a.type, a.status,
+            p.name AS patient_name, d.name AS doctor_name
      FROM appointments a LEFT JOIN patients p ON p.id = a.patient_id
      LEFT JOIN doctors d ON d.id = a.doctor_id
      WHERE a.deleted_at IS NULL AND a.appointment_date BETWEEN ? AND ?
@@ -633,7 +597,8 @@ async function appointmentData(filters) {
 async function billingData(filters) {
   const pool = getPool();
   const [rows] = await pool.execute(
-    `SELECT i.*, p.name AS patient_name
+    `SELECT i.invoice_no, i.total_amount, i.amount_paid, i.balance_due,
+            i.payment_status, i.created_at, p.name AS patient_name
      FROM invoices i LEFT JOIN patients p ON p.id = i.patient_id
      WHERE i.deleted_at IS NULL AND DATE(i.created_at) BETWEEN ? AND ?
      ORDER BY i.created_at DESC`,
