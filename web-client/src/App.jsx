@@ -880,6 +880,14 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
+  const [appointmentFilters, setAppointmentFilters] = useState(() => ({
+    status: '',
+    doctor_id: '',
+    date_from: '',
+    date_to: '',
+  }));
+  const [appliedAppointmentFilters, setAppliedAppointmentFilters] = useState(appointmentFilters);
+  const [appointmentDoctors, setAppointmentDoctors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(Boolean(initialFormValues));
   const [editingRecord, setEditingRecord] = useState(null);
@@ -893,7 +901,13 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   async function load() {
     setLoading(true);
     try {
-      const result = await apiRequest(`${resource.endpoint}?page=${page}&search=${encodeURIComponent(query)}`);
+      const params = new URLSearchParams({ page: String(page), search: query });
+      if (kind === 'appointments') {
+        Object.entries(appliedAppointmentFilters).forEach(([field, value]) => {
+          if (value) params.set(field, value);
+        });
+      }
+      const result = await apiRequest(`${resource.endpoint}?${params}`);
       setData(Array.isArray(result)
         ? { data: result, total: result.length, current_page: 1, last_page: 1 }
         : result);
@@ -904,7 +918,16 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
     }
   }
 
-  useEffect(() => { load(); }, [kind, page, query]);
+  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters]);
+
+  useEffect(() => {
+    if (kind !== 'appointments' || user.role === 'doctor') return undefined;
+    let active = true;
+    apiRequest('/doctors?per_page=100')
+      .then((response) => { if (active) setAppointmentDoctors(response.data || []); })
+      .catch((error) => { if (active) onMessage(error.message); });
+    return () => { active = false; };
+  }, [kind, user.role, onMessage]);
 
   async function submitForm(values, photoFile) {
     try {
@@ -1019,9 +1042,33 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
       </div>
 
       <div className="table-card">
-        <form className="table-toolbar" onSubmit={(event) => { event.preventDefault(); setPage(1); setQuery(search.trim()); }}>
+        <form className="table-toolbar" onSubmit={(event) => {
+          event.preventDefault();
+          setPage(1);
+          setQuery(search.trim());
+          if (kind === 'appointments') setAppliedAppointmentFilters({ ...appointmentFilters });
+        }}>
           <label className="search-field"><span aria-hidden="true">⌕</span><input aria-label={`Search ${heading.toLowerCase()}`} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${heading.toLowerCase()}…`} value={search} /></label>
-          <button className="secondary-button" type="submit">Search</button>
+          {kind === 'appointments' && <>
+            <label>Status<select name="status" onChange={(event) => setAppointmentFilters((current) => ({ ...current, status: event.target.value }))} value={appointmentFilters.status}>
+              <option value="">All statuses</option>
+              {['pending', 'approved', 'completed', 'cancelled', 'rejected', 'no_show'].map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}
+            </select></label>
+            {user.role !== 'doctor' && <label>Doctor<select name="doctor_id" onChange={(event) => setAppointmentFilters((current) => ({ ...current, doctor_id: event.target.value }))} value={appointmentFilters.doctor_id}>
+              <option value="">All doctors</option>
+              {appointmentDoctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name}</option>)}
+            </select></label>}
+            <label>From<input name="date_from" onChange={(event) => setAppointmentFilters((current) => ({ ...current, date_from: event.target.value }))} type="date" value={appointmentFilters.date_from} /></label>
+            <label>To<input name="date_to" onChange={(event) => setAppointmentFilters((current) => ({ ...current, date_to: event.target.value }))} type="date" value={appointmentFilters.date_to} /></label>
+          </>}
+          <button className="secondary-button" type="submit">{kind === 'appointments' ? 'Filter' : 'Search'}</button>
+          {kind === 'appointments' && <button className="page-button" onClick={() => {
+            setSearch('');
+            setQuery('');
+            setAppointmentFilters({ status: '', doctor_id: '', date_from: '', date_to: '' });
+            setAppliedAppointmentFilters({ status: '', doctor_id: '', date_from: '', date_to: '' });
+            setPage(1);
+          }} type="button">Clear</button>}
           {kind === 'patients' && <>
             <a className="secondary-button" href={`/api/patients/export/excel?search=${encodeURIComponent(query)}`}>Download CSV</a>
             <a className="secondary-button" href={`/api/patients/export/pdf?search=${encodeURIComponent(query)}`}>Download PDF</a>
