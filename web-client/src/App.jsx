@@ -1699,10 +1699,11 @@ function InvoiceDetails({ invoiceId, onClose }) {
         {error && <p className="form-error" role="alert">{error}</p>}
         {!receipt ? <p>Loading invoice…</p> : <div className="printable-invoice">
           <header className="receipt-header">
-            <h1>{receipt.clinicSettings?.clinic_name || receipt.clinicSettings?.site_name || 'Clinic'}</h1>
-            <p>{receipt.clinicSettings?.address || ''} {receipt.clinicSettings?.phone || ''}</p>
+            <h1>{receipt.clinicSettings?.clinic_name || 'Clinic'}</h1>
+            <p>{receipt.clinicSettings?.clinic_address || ''}</p>
+            <p>{[receipt.clinicSettings?.clinic_phone, receipt.clinicSettings?.clinic_email].filter(Boolean).join(' · ')}</p>
             <h2>Invoice {invoice.invoice_no}</h2>
-            <p>Patient: {invoice.patient_name || '—'} · Patient ID: {invoice.patient_code || '—'}</p>
+            <p>Patient: {invoice.patient_name || '—'} · Patient ID: {invoice.patient_code || '—'} · Phone: {invoice.patient_phone || '—'}</p>
             <p>Created: {invoice.created_at} · Due: {invoice.due_date || '—'}</p>
           </header>
           <div className="table-scroll"><table><thead><tr><th>Item</th><th>Type</th><th>Qty</th><th>Unit price</th><th>Total</th></tr></thead><tbody>
@@ -1711,8 +1712,13 @@ function InvoiceDetails({ invoiceId, onClose }) {
           <div className="receipt-totals"><p>Subtotal: {invoice.subtotal}</p><p>Discount: {invoice.discount_amount}</p><p>Tax: {invoice.tax_amount}</p><p><strong>Total: {invoice.total_amount}</strong></p><p>Paid: {invoice.amount_paid} · Balance: {invoice.balance_due}</p><p>Status: {invoice.payment_status}</p></div>
           <h3>Payments</h3>
           {receipt.payments.length
-            ? <div className="table-scroll"><table><thead><tr><th>Payment</th><th>Date</th><th>Method</th><th>Amount</th><th>Reference</th></tr></thead><tbody>{receipt.payments.map((payment) => <tr key={payment.id}><td>{payment.payment_no}</td><td>{payment.payment_date}</td><td>{payment.payment_method}</td><td>{payment.amount_paid}</td><td>{payment.transaction_ref || '—'}</td></tr>)}</tbody></table></div>
+            ? <div className="table-scroll"><table><thead><tr><th>Payment</th><th>Date</th><th>Method</th><th>Amount</th><th>Reference</th></tr></thead><tbody>{receipt.payments.map((payment) => <tr key={payment.id}><td>{payment.payment_no}</td><td>{payment.payment_date}</td><td>{String(payment.payment_method).replaceAll('_', ' ')}</td><td>{payment.amount_paid}</td><td>{payment.transaction_ref || '—'}</td></tr>)}</tbody></table></div>
             : <p>No payments have been recorded.</p>}
+          <footer className="receipt-footer">
+            <p>Thank you for choosing {receipt.clinicSettings?.clinic_name || 'Clinic'}.</p>
+            <p>This is a computer-generated receipt. No signature required.</p>
+            <p>Printed: {new Date().toLocaleString()}</p>
+          </footer>
         </div>}
       </section>
     </div>
