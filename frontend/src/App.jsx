@@ -523,7 +523,7 @@ export default function App() {
           : activePage === 'appointmentCalendar'
             ? <AppointmentCalendar onMessage={setMessage} />
           : activePage === 'appointmentQueue'
-            ? <AppointmentQueue onMessage={setMessage} />
+            ? <AppointmentQueue onMessage={setMessage} onNavigate={navigateToPage} />
           : activePage === 'pharmacyOverview'
             ? <PharmacyOverview onNavigate={navigateToPage} />
           : activePage === 'reports'
@@ -952,7 +952,7 @@ function AppointmentCalendar({ onMessage }) {
   );
 }
 
-function AppointmentQueue({ onMessage }) {
+function AppointmentQueue({ onMessage, onNavigate }) {
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
@@ -983,6 +983,7 @@ function AppointmentQueue({ onMessage }) {
     <section className="content-section">
       <div className="page-heading">
         <div><p className="eyebrow">APPOINTMENTS</p><h1>Today's queue</h1><p>{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
+        <button className="primary-button" onClick={() => onNavigate('appointments', {})} type="button">Book appointment</button>
       </div>
       <div className="table-card">
         <div className="table-scroll">
