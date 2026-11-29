@@ -661,7 +661,14 @@ function PortalAppointmentList({ appointments, onCancel, onView, busy, loading =
   if (loading) return <div className="table-card empty-state">Loading appointments…</div>;
   if (!appointments.length) return <div className="table-card empty-state">No appointments to display.</div>;
   return <div className="table-card">
-    <div className="table-scroll"><table><thead><tr><th>Date</th><th>Time</th><th>Doctor</th><th>Department</th><th>Status</th><th /></tr></thead><tbody>{appointments.map((item) => <tr key={item.id}><td>{item.appointment_date}</td><td>{item.appointment_time}</td><td>{item.doctor_name || '—'}</td><td>{item.department_name || '—'}</td><td>{item.status}</td><td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button>{['pending', 'approved'].includes(item.status) && <button className="page-button" disabled={busy} onClick={() => onCancel(item)} type="button">Cancel</button>}</td></tr>)}</tbody></table></div>
+    <div className="table-scroll"><table><thead><tr><th>Reference</th><th>Doctor</th><th>Date &amp; time</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead><tbody>{appointments.map((item) => <tr key={item.id}>
+      <td><code>{item.reference_no}</code></td>
+      <td>{item.doctor_name || '—'}<small className="table-cell-secondary">{item.department_name || item.specialization || ''}</small></td>
+      <td>{String(item.appointment_date).slice(0, 10)}<small className="table-cell-secondary">{String(item.appointment_time || '').slice(0, 5)}</small></td>
+      <td>{String(item.type || '').replaceAll('_', ' ')}</td>
+      <td><span className={`badge badge--${item.status === 'no_show' ? 'cancelled' : item.status}`}>{String(item.status).replaceAll('_', ' ')}</span></td>
+      <td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button>{['pending', 'approved'].includes(item.status) && <button className="page-button" disabled={busy} onClick={() => onCancel(item)} type="button">Cancel</button>}</td>
+    </tr>)}</tbody></table></div>
     {pagination && <div className="table-footer"><span>{pagination.total} appointments · Page {pagination.current_page} of {pagination.last_page}</span><div><button className="page-button" disabled={pagination.current_page <= 1} onClick={() => onPageChange(pagination.current_page - 1)} type="button">Previous</button><button className="page-button" disabled={pagination.current_page >= pagination.last_page} onClick={() => onPageChange(pagination.current_page + 1)} type="button">Next</button></div></div>}
   </div>;
 }

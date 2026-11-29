@@ -947,9 +947,17 @@ tbody tr:last-child td {
 .badge--inactive,
 .badge--cancelled,
 .badge--rejected,
+.badge--no_show,
 .badge--deceased {
   background: #fcecec;
   color: #af5353;
+}
+
+.table-cell-secondary {
+  display: block;
+  margin-top: 3px;
+  color: #65718a;
+  font-size: 0.75rem;
 }
 
 .table-footer {
