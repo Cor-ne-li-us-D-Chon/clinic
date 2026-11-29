@@ -573,9 +573,39 @@ export default function PatientPortal() {
               <div className="profile-photo-image">{photoUrl(profile.photo)
                 ? <img alt={`${profile.name} profile`} src={photoUrl(profile.photo)} />
                 : profile.name?.slice(0, 1).toUpperCase()}</div>
-              <div><h2>Profile photo</h2><p>JPG, PNG, GIF, or WebP; maximum 5 MB.</p>
+              <div className="profile-identity-details">
+                <h2>{profile.name}</h2>
+                <p>{profile.patient_code} · {profile.email}</p>
+                <div className="profile-identity-tags">
+                  {profile.blood_group && <span>Blood group: {profile.blood_group}</span>}
+                  {profile.gender && <span>{profile.gender}</span>}
+                  {profile.date_of_birth && <span>Date of birth: {profile.date_of_birth}</span>}
+                </div>
+              </div>
+              <div className="profile-photo-controls"><h2>Profile photo</h2><p>JPG, PNG, GIF, or WebP; maximum 5 MB.</p>
                 <label className="secondary-button file-picker-button">Choose photo<input accept="image/jpeg,image/png,image/gif,image/webp" disabled={busy} onChange={uploadPhoto} type="file" /></label>
               </div>
+            </div>
+            <div className="profile-summary-grid">
+              <section className="table-card profile-summary-card">
+                <h2>Medical information</h2>
+                {profile.allergies || profile.chronic_diseases || profile.insurance_provider
+                  ? <dl>
+                    {profile.allergies && <><dt>Allergies</dt><dd>{profile.allergies}</dd></>}
+                    {profile.chronic_diseases && <><dt>Chronic conditions</dt><dd>{profile.chronic_diseases}</dd></>}
+                    {profile.insurance_provider && <><dt>Insurance</dt><dd>{profile.insurance_provider} · {profile.insurance_number || '—'}</dd></>}
+                  </dl>
+                  : <p>No medical information is on record.</p>}
+              </section>
+              {profile.emergency_contact_name && <section className="table-card profile-summary-card">
+                <h2>Emergency contact</h2>
+                <dl>
+                  <dt>Name</dt><dd>{profile.emergency_contact_name}</dd>
+                  <dt>Phone</dt><dd>{profile.emergency_contact_phone || '—'}</dd>
+                  <dt>Relation</dt><dd>{profile.emergency_contact_relation || '—'}</dd>
+                </dl>
+                <p>To update emergency contact details, please contact clinic reception.</p>
+              </section>}
             </div>
             <div className="profile-grid">
               <form className="table-card form-stack" onSubmit={saveProfile}><h2>Personal information</h2>{['phone', 'phone_alt', 'address', 'city', 'province', 'occupation'].map((field) => <label key={field}>{field.replaceAll('_', ' ')}<input required={field === 'phone'} value={profile[field] || ''} onChange={(event) => setProfile({ ...profile, [field]: event.target.value })} /></label>)}<button className="primary-button" disabled={busy} type="submit">Save profile</button></form>
