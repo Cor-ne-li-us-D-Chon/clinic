@@ -894,6 +894,8 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   const [appliedDoctorFilters, setAppliedDoctorFilters] = useState(doctorFilters);
   const [billingFilters, setBillingFilters] = useState({ status: '', date_from: '', date_to: '' });
   const [appliedBillingFilters, setAppliedBillingFilters] = useState(billingFilters);
+  const [medicineFilters, setMedicineFilters] = useState({ category_id: '', status: '' });
+  const [appliedMedicineFilters, setAppliedMedicineFilters] = useState(medicineFilters);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(Boolean(initialFormValues));
   const [editingRecord, setEditingRecord] = useState(null);
@@ -904,6 +906,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   const [patientCard, setPatientCard] = useState(null);
   const [detailResource, setDetailResource] = useState(null);
   const [doctorDepartments, setDoctorDepartments] = useState([]);
+  const [medicineCategories, setMedicineCategories] = useState([]);
 
   async function load() {
     setLoading(true);
@@ -925,6 +928,10 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         Object.entries(appliedBillingFilters).forEach(([field, value]) => {
           if (value) params.set(field, value);
         });
+      } else if (kind === 'pharmacy') {
+        Object.entries(appliedMedicineFilters).forEach(([field, value]) => {
+          if (value) params.set(field, value);
+        });
       }
       const result = await apiRequest(`${resource.endpoint}?${params}`);
       setData(Array.isArray(result)
@@ -937,7 +944,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
     }
   }
 
-  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters, appliedPatientFilters, appliedDoctorFilters, appliedBillingFilters]);
+  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters, appliedPatientFilters, appliedDoctorFilters, appliedBillingFilters, appliedMedicineFilters]);
 
   useEffect(() => {
     if (kind !== 'appointments' || user.role === 'doctor') return undefined;
@@ -953,6 +960,15 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
     let active = true;
     apiRequest('/doctors/departments')
       .then((departments) => { if (active) setDoctorDepartments(departments); })
+      .catch((error) => { if (active) onMessage(error.message); });
+    return () => { active = false; };
+  }, [kind, onMessage]);
+
+  useEffect(() => {
+    if (kind !== 'pharmacy') return undefined;
+    let active = true;
+    apiRequest('/pharmacy/categories')
+      .then((categories) => { if (active) setMedicineCategories(categories); })
       .catch((error) => { if (active) onMessage(error.message); });
     return () => { active = false; };
   }, [kind, onMessage]);
@@ -1078,6 +1094,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
           if (kind === 'patients') setAppliedPatientFilters({ ...patientFilters });
           if (kind === 'doctors') setAppliedDoctorFilters({ ...doctorFilters });
           if (kind === 'billing') setAppliedBillingFilters({ ...billingFilters });
+          if (kind === 'pharmacy') setAppliedMedicineFilters({ ...medicineFilters });
         }}>
           <label className="search-field"><span aria-hidden="true">⌕</span><input aria-label={`Search ${heading.toLowerCase()}`} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${heading.toLowerCase()}…`} value={search} /></label>
           {kind === 'appointments' && <>
@@ -1124,12 +1141,29 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
             <label>From<input name="date_from" onChange={(event) => setBillingFilters((current) => ({ ...current, date_from: event.target.value }))} type="date" value={billingFilters.date_from} /></label>
             <label>To<input name="date_to" onChange={(event) => setBillingFilters((current) => ({ ...current, date_to: event.target.value }))} type="date" value={billingFilters.date_to} /></label>
           </>}
-          <button className="secondary-button" type="submit">{['appointments', 'patients', 'doctors', 'billing'].includes(kind) ? 'Filter' : 'Search'}</button>
+          {kind === 'pharmacy' && <>
+            <label>Category<select name="category_id" onChange={(event) => setMedicineFilters((current) => ({ ...current, category_id: event.target.value }))} value={medicineFilters.category_id}>
+              <option value="">All categories</option>
+              {medicineCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+            </select></label>
+            <label>Status<select name="status" onChange={(event) => setMedicineFilters((current) => ({ ...current, status: event.target.value }))} value={medicineFilters.status}>
+              <option value="">All statuses</option>
+              {['active', 'inactive', 'discontinued'].map((status) => <option key={status} value={status}>{status}</option>)}
+            </select></label>
+          </>}
+          <button className="secondary-button" type="submit">{['appointments', 'patients', 'doctors', 'billing', 'pharmacy'].includes(kind) ? 'Filter' : 'Search'}</button>
           {kind === 'appointments' && <button className="page-button" onClick={() => {
             setSearch('');
             setQuery('');
             setAppointmentFilters({ status: '', doctor_id: '', date_from: '', date_to: '' });
             setAppliedAppointmentFilters({ status: '', doctor_id: '', date_from: '', date_to: '' });
+            setPage(1);
+          }} type="button">Clear</button>}
+          {kind === 'pharmacy' && <button className="page-button" onClick={() => {
+            setSearch('');
+            setQuery('');
+            setMedicineFilters({ category_id: '', status: '' });
+            setAppliedMedicineFilters({ category_id: '', status: '' });
             setPage(1);
           }} type="button">Clear</button>}
           {kind === 'billing' && <button className="page-button" onClick={() => {
