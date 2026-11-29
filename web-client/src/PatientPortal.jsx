@@ -435,6 +435,15 @@ export default function PatientPortal() {
   const maxDate = new Date();
   maxDate.setMonth(maxDate.getMonth() + 3);
   const maximumBookingDate = dateInputValue(maxDate);
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
+  const firstName = account.name?.trim().split(/\s+/)[0] || 'Patient';
+  const today = new Date().toLocaleDateString(undefined, {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
   return (
     <div className="app-shell portal-shell">
       <aside className="sidebar">
@@ -451,7 +460,12 @@ export default function PatientPortal() {
         <header className="topbar"><div><span className="topbar-kicker">PATIENT PORTAL</span><strong>Your care, in one place.</strong></div><div className="topbar-user">{account.email}</div></header>
         {message && <div className="notice" role="status">{message}</div>}
         <section className="content-section">
-          <div className="page-heading"><div><p className="eyebrow">MY CARE</p><h1>{sections.find((section) => section === page)?.replace(/^./, (letter) => letter.toUpperCase())}</h1></div></div>
+          {page === 'overview'
+            ? <div className="portal-dashboard-welcome">
+              <div><p className="eyebrow">MY CARE</p><h1>{greeting}, {firstName}! 👋</h1><p>{today} · <strong>{account.patient_code}</strong></p></div>
+              <button className="primary-button" onClick={() => setPage('book')} type="button">Book appointment</button>
+            </div>
+            : <div className="page-heading"><div><p className="eyebrow">MY CARE</p><h1>{sections.find((section) => section === page)?.replace(/^./, (letter) => letter.toUpperCase())}</h1></div></div>}
           {page === 'overview' && <div>
             <div className="stat-grid">
               <div className="stat-card"><span className="stat-label">Upcoming appointments</span><strong>{dashboard.stats?.upcoming_count ?? 0}</strong></div>
@@ -460,8 +474,16 @@ export default function PatientPortal() {
               <div className="stat-card"><span className="stat-label">Total appointments</span><strong>{dashboard.stats?.total_appointments ?? 0}</strong></div>
               <div className="stat-card"><span className="stat-label">Unread notifications</span><strong>{dashboard.unread_notifications ?? 0}</strong></div>
             </div>
-            <h2>Next appointments</h2>
-            <PortalAppointmentList appointments={dashboard.upcoming || []} onCancel={requestCancellation} onView={viewAppointment} busy={busy} />
+            <div className="portal-dashboard-section-heading">
+              <h2>Upcoming appointments</h2>
+              <button className="page-button" onClick={() => {
+                setSelectedAppointment(null);
+                setAppointmentStatus('pending');
+                setAppointmentPage(1);
+                setPage('appointments');
+              }} type="button">View all</button>
+            </div>
+            <PortalAppointmentList appointments={dashboard.upcoming || []} onCancel={requestCancellation} onView={viewAppointment} onBook={() => setPage('book')} busy={busy} />
             <div className="profile-summary-grid">
               {dashboard.doctors?.length > 0 && <section className="table-card profile-summary-card">
                 <h2>My doctors</h2>
@@ -482,13 +504,18 @@ export default function PatientPortal() {
                     setPage('records');
                     viewRecord(record.id);
                   }} type="button">
-                    <strong>{record.diagnosis || record.record_no}</strong>
-                    <span>Dr. {record.doctor_name} · {record.visit_date}</span>
+                    <strong>{truncatePortalText(record.diagnosis || record.record_no, 55)}</strong>
+                    <span>Dr. {record.doctor_name} · {formatPortalDate(record.visit_date)}</span>
                   </button>)
                   : <p>No records yet.</p>}
               </section>
             </div>
-            {dashboard.announcements?.length > 0 && <div className="table-card"><h2>Clinic announcements</h2>{dashboard.announcements.map((item) => <p key={item.id}><strong>{item.title}</strong> — {item.body}</p>)}</div>}
+            {dashboard.announcements?.length > 0 && <div className="portal-dashboard-announcements">
+              <h2>Clinic announcements</h2>
+              {dashboard.announcements.map((item) => <article className={`portal-dashboard-announcement ${portalAnnouncementClass(item.type)}`} key={item.id}>
+                <strong>{item.title}</strong><p>{item.body}</p>
+              </article>)}
+            </div>}
           </div>}
           {page === 'appointments' && (selectedAppointment
             ? <div className="table-card portal-form">
@@ -801,6 +828,15 @@ function portalNotificationVisual(notification) {
   };
   const visual = byType[notification.type] || { icon: '♢', color: '#0ea5e9' };
   return { color: visual.color, icon: icons[notification.icon] || visual.icon };
+}
+
+function portalAnnouncementClass(type) {
+  return {
+    info: 'portal-dashboard-announcement--info',
+    warning: 'portal-dashboard-announcement--warning',
+    success: 'portal-dashboard-announcement--success',
+    danger: 'portal-dashboard-announcement--danger',
+  }[type] || 'portal-dashboard-announcement--info';
 }
 
 function dateInputValue(date) {
