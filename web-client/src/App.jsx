@@ -1348,6 +1348,26 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         kind={detailResource.kind}
         id={detailResource.id}
         onClose={() => setDetailResource(null)}
+        onPortalAccountAction={async (account, action) => {
+          try {
+            if (action === 'delete') {
+              await apiRequest(`${resources.portalAccounts.endpoint}/${account.id}`, { method: 'DELETE' });
+            } else {
+              await apiRequest(`${resources.portalAccounts.endpoint}/${account.id}/${action}`, { method: 'POST', body: {} });
+            }
+            await load();
+            if (action === 'delete') {
+              setDetailResource(null);
+              onMessage('Portal account deleted.');
+            } else {
+              onMessage(`Portal account ${action === 'activate' ? 'reactivated' : `${action}d`}.`);
+            }
+            return true;
+          } catch (error) {
+            onMessage(error.message);
+            return false;
+          }
+        }}
         onBookAppointment={(patient) => {
           setDetailResource(null);
           onNavigate('appointments', {
@@ -1460,6 +1480,7 @@ function ResourceDetails({
   kind,
   id,
   onClose,
+  onPortalAccountAction,
   onBookAppointment,
   onBookDoctorAppointment,
   onOpenRelated,
@@ -1474,6 +1495,7 @@ function ResourceDetails({
 }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [portalAccountActionPending, setPortalAccountActionPending] = useState(false);
   const endpoint = {
     patients: `/patients/${id}`,
     doctors: `/doctors/${id}`,
@@ -1502,6 +1524,19 @@ function ResourceDetails({
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const schedule = result?.schedule || [];
   const vitalSigns = parseVitalSigns(result?.record?.vital_signs);
+
+  async function handlePortalAccountAction(action) {
+    setPortalAccountActionPending(true);
+    const succeeded = await onPortalAccountAction(person, action);
+    if (succeeded && action !== 'delete') {
+      try {
+        setResult(await apiRequest(endpoint));
+      } catch (requestError) {
+        setError(requestError.message);
+      }
+    }
+    setPortalAccountActionPending(false);
+  }
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -1624,15 +1659,23 @@ function ResourceDetails({
           </div>
           <DetailSection title="Account information" entries={[
             ['Phone', person.phone], ['Gender', person.gender], ['Date of birth', person.date_of_birth],
+            ['Blood group', person.blood_group],
             ['Email verified', person.email_verified_at], ['Approved by', person.approved_by_name],
             ['Approved at', person.approved_at], ['Registered', person.created_at],
             ['Last login', person.last_login_at], ['Last login IP', person.last_login_ip],
             ['Login attempts', person.login_attempts], ['Locked until', person.locked_until],
           ]} />
+          <div className="form-actions">
+            {person.status === 'pending' && <button className="primary-button" disabled={portalAccountActionPending} onClick={() => handlePortalAccountAction('approve')} type="button">Approve account</button>}
+            {person.status === 'active' && <button className="secondary-button" disabled={portalAccountActionPending} onClick={() => { if (window.confirm('Suspend portal access for this patient?')) handlePortalAccountAction('suspend'); }} type="button">Suspend</button>}
+            {person.status === 'suspended' && <button className="primary-button" disabled={portalAccountActionPending} onClick={() => handlePortalAccountAction('activate')} type="button">Reactivate</button>}
+            <button className="secondary-button" onClick={() => onOpenRelated('patients', person.patient_id)} type="button">View patient record</button>
+            <button className="page-button" disabled={portalAccountActionPending} onClick={() => { if (window.confirm('Permanently delete this portal account?')) handlePortalAccountAction('delete'); }} type="button">Delete portal account</button>
+          </div>
           <h3 className="detail-section-title">Recent appointments</h3>
-          <DetailTable columns={['Reference', 'Doctor', 'Date', 'Department', 'Status']} rows={result.appointments.map((item) => [
+          <DetailTable columns={['Reference', 'Doctor', 'Date', 'Type', 'Department', 'Status']} rows={result.appointments.map((item) => [
             item.reference_no, item.doctor_name, `${item.appointment_date} ${item.appointment_time || ''}`,
-            item.department_name, item.status,
+            item.type, item.department_name, item.status,
           ])} />
           <h3 className="detail-section-title">Portal notifications</h3>
           <DetailTable columns={['Title', 'Message', 'Read', 'Date']} rows={result.notifications.map((item) => [

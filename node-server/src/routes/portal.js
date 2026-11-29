@@ -1190,7 +1190,7 @@ async function showPortalAccount(req, res, next) {
               pa.approved_by, pa.approved_at, pa.last_login_at, pa.last_login_ip,
               pa.login_attempts, pa.locked_until, pa.created_at, pa.updated_at,
               p.name, p.phone, p.gender, p.photo, p.patient_id AS patient_code,
-              p.date_of_birth, u.name AS approved_by_name
+              p.date_of_birth, p.blood_group, u.name AS approved_by_name
        FROM patient_accounts pa JOIN patients p ON p.id = pa.patient_id
        LEFT JOIN users u ON u.id = pa.approved_by
        WHERE pa.id = ? LIMIT 1`,
@@ -1198,7 +1198,7 @@ async function showPortalAccount(req, res, next) {
     );
     if (!rows[0]) return res.status(404).json({ error: 'Portal account not found' });
     const [appointments] = await getPool().execute(
-      `SELECT a.id, a.reference_no, a.appointment_date, a.appointment_time, a.status,
+      `SELECT a.id, a.reference_no, a.appointment_date, a.appointment_time, a.type, a.status,
               d.name AS doctor_name, dep.name AS department_name
        FROM appointments a JOIN doctors d ON d.id = a.doctor_id
        LEFT JOIN departments dep ON dep.id = a.department_id
