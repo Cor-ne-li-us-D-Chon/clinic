@@ -1,0 +1,377 @@
+import { useEffect, useState } from 'react';
+import { apiRequest, ApiError, initializeCsrf, photoUrl } from './api.js';
+
+const sections = ['overview', 'appointments', 'book', 'records', 'notifications', 'profile'];
+
+export default function PatientPortal() {
+  const [account, setAccount] = useState(null);
+  const [page, setPage] = useState('overview');
+  const [authMode, setAuthMode] = useState('login');
+  const [form, setForm] = useState({ email: '', password: '', patient_code: '', password_confirmation: '' });
+  const [data, setData] = useState({});
+  const [doctors, setDoctors] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [slots, setSlots] = useState([]);
+  const [booking, setBooking] = useState({ doctor_id: '', appointment_date: '', appointment_time: '', type: 'consultation', reason: '' });
+  const [profile, setProfile] = useState(null);
+  const [selectedRecord, setSelectedRecord] = useState(null);
+  const [selectedAppointment, setSelectedAppointment] = useState(null);
+  const [passwords, setPasswords] = useState({ current_password: '', new_password: '', new_password_confirmation: '' });
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function checkSession() {
+      try {
+        await initializeCsrf('/portal/csrf');
+        const response = await apiRequest('/portal/me');
+        if (active) setAccount(response.account);
+      } catch (error) {
+        if (active && !(error instanceof ApiError && error.status === 401)) setMessage(error.message);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    checkSession();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!account) return;
+    let active = true;
+    const request = page === 'overview'
+      ? apiRequest('/portal/dashboard').then((response) => ({ dashboard: response }))
+      : page === 'appointments'
+        ? apiRequest('/portal/appointments').then((response) => ({ appointments: response.data }))
+        : page === 'records'
+          ? apiRequest('/portal/records').then((response) => ({ records: response.data }))
+          : page === 'notifications'
+            ? apiRequest('/portal/notifications').then((response) => ({ notifications: response.data }))
+            : page === 'profile'
+              ? apiRequest('/portal/profile').then((response) => { setProfile(response.profile); return {}; })
+              : Promise.resolve({});
+    request.then((result) => { if (active) setData((current) => ({ ...current, ...result })); })
+      .catch((error) => { if (active) setMessage(error.message); });
+    if (page === 'book') {
+      Promise.all([apiRequest('/portal/doctors'), apiRequest('/portal/departments')])
+        .then(([doctorList, departmentList]) => {
+          if (active) {
+            setDoctors(doctorList);
+            setDepartments(departmentList);
+          }
+        })
+        .catch((error) => { if (active) setMessage(error.message); });
+    }
+    return () => { active = false; };
+  }, [account, page]);
+
+  useEffect(() => {
+    if (!booking.doctor_id || !booking.appointment_date) {
+      setSlots([]);
+      return;
+    }
+    let active = true;
+    const query = new URLSearchParams({ doctor_id: booking.doctor_id, date: booking.appointment_date });
+    apiRequest(`/portal/appointments/slots?${query}`)
+      .then(({ slots: available }) => { if (active) setSlots(available); })
+      .catch((error) => { if (active) setMessage(error.message); });
+    return () => { active = false; };
+  }, [booking.doctor_id, booking.appointment_date]);
+
+  async function submitAuth(event) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage('');
+    try {
+      await initializeCsrf('/portal/csrf');
+      if (authMode === 'login') {
+        const response = await apiRequest('/portal/login', { method: 'POST', body: { email: form.email, password: form.password } });
+        setAccount(response.account);
+      } else {
+        const response = await apiRequest('/portal/register', { method: 'POST', body: form });
+        setMessage(response.message);
+        setAuthMode('login');
+      }
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function logout() {
+    setBusy(true);
+    try {
+      await apiRequest('/portal/logout', { method: 'POST' });
+      setAccount(null);
+      setData({});
+      setMessage('');
+      await initializeCsrf('/portal/csrf');
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function bookAppointment(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await apiRequest('/portal/appointments', { method: 'POST', body: booking });
+      setMessage('Appointment request submitted.');
+      setBooking({ doctor_id: '', appointment_date: '', appointment_time: '', type: 'consultation', reason: '' });
+      setPage('appointments');
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelAppointment(id) {
+    setBusy(true);
+    try {
+      await apiRequest(`/portal/appointments/${id}/cancel`, { method: 'POST', body: {} });
+      const response = await apiRequest('/portal/appointments');
+      setData((current) => ({ ...current, appointments: response.data }));
+      setMessage('Appointment cancelled.');
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const response = await apiRequest('/portal/profile', { method: 'PUT', body: profile });
+      setProfile(response.profile);
+      setAccount(response.profile);
+      setMessage('Profile updated.');
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changePassword(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await apiRequest('/portal/profile/password', { method: 'POST', body: passwords });
+      setPasswords({ current_password: '', new_password: '', new_password_confirmation: '' });
+      setMessage('Password updated.');
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadPhoto(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('avatar', file);
+    setBusy(true);
+    try {
+      const response = await apiRequest('/portal/profile/avatar', { method: 'POST', body: formData });
+      setProfile(response.profile);
+      setAccount(response.profile);
+      setMessage('Profile photo updated.');
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markAllRead() {
+    try {
+      await apiRequest('/portal/notifications/read-all', { method: 'POST', body: {} });
+      const response = await apiRequest('/portal/notifications');
+      setData((current) => ({ ...current, notifications: response.data }));
+      setMessage('Notifications marked as read.');
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
+  async function markNotificationRead(id) {
+    try {
+      await apiRequest(`/portal/notifications/${id}/read`, { method: 'POST', body: {} });
+      setData((current) => ({
+        ...current,
+        notifications: current.notifications?.map((item) => item.id === id ? { ...item, is_read: 1 } : item),
+      }));
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
+  async function viewRecord(id) {
+    try {
+      setSelectedRecord(await apiRequest(`/portal/records/${id}`));
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
+  async function viewAppointment(id) {
+    try {
+      setSelectedAppointment(await apiRequest(`/portal/appointments/${id}`));
+    } catch (error) {
+      setMessage(error.message);
+    }
+  }
+
+  if (loading) return <main className="loading-screen">Connecting to the patient portal…</main>;
+  if (!account) {
+    return (
+      <main className="login-page">
+        <section className="login-card">
+          <div className="brand-mark" aria-hidden="true">+</div>
+          <p className="eyebrow">CAREPOINT PATIENT PORTAL</p>
+          <h1>{authMode === 'login' ? 'Welcome back' : 'Create your account'}</h1>
+          <p className="login-subtitle">{authMode === 'login' ? 'Sign in to view your care and appointments.' : 'Register with the patient ID provided by the clinic.'}</p>
+          <form className="form-stack" onSubmit={submitAuth}>
+            {authMode === 'register' && <label>Patient ID<input required value={form.patient_code} onChange={(event) => setForm({ ...form, patient_code: event.target.value })} /></label>}
+            <label>Email address<input autoComplete="username" required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
+            <label>Password<input autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} required type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
+            {authMode === 'register' && <label>Confirm password<input autoComplete="new-password" required type="password" value={form.password_confirmation} onChange={(event) => setForm({ ...form, password_confirmation: event.target.value })} /></label>}
+            {message && <p className="form-error" role="alert">{message}</p>}
+            <button className="primary-button" disabled={busy} type="submit">{busy ? 'Please wait…' : authMode === 'login' ? 'Sign in' : 'Register'}</button>
+          </form>
+          <p className="login-note"><button className="text-button" type="button" onClick={() => { setAuthMode(authMode === 'login' ? 'register' : 'login'); setMessage(''); }}>{authMode === 'login' ? 'Need a portal account? Register' : 'Already registered? Sign in'}</button></p>
+          {authMode === 'login' && <p className="login-note"><a href="/portal/forgot-password">Forgot password?</a></p>}
+          <p className="login-note"><a href="/">Clinic staff sign in</a></p>
+        </section>
+      </main>
+    );
+  }
+
+  const dashboard = data.dashboard || {};
+  return (
+    <div className="app-shell portal-shell">
+      <aside className="sidebar">
+        <div className="sidebar-brand"><div className="brand-mark" aria-hidden="true">+</div><div><strong>Carepoint</strong><span>Patient Portal</span></div></div>
+        <p className="nav-caption">MY CARE</p>
+        <nav aria-label="Patient portal navigation">
+          {sections.map((section) => <button className={`nav-item ${page === section ? 'nav-item--active' : ''}`} key={section} onClick={() => { setPage(section); setMessage(''); }} type="button"><span className="nav-icon" aria-hidden="true">{section[0].toUpperCase()}</span>{section[0].toUpperCase() + section.slice(1)}</button>)}
+        </nav>
+        <div className="sidebar-footer"><div className="avatar">{photoUrl(account.photo)
+          ? <img alt="" src={photoUrl(account.photo)} />
+          : account.name?.slice(0, 1).toUpperCase()}</div><div className="user-summary"><strong>{account.name}</strong><span>{account.patient_code}</span></div><button className="icon-button" disabled={busy} onClick={logout} title="Sign out" type="button">↗</button></div>
+      </aside>
+      <main className="main-content">
+        <header className="topbar"><div><span className="topbar-kicker">PATIENT PORTAL</span><strong>Your care, in one place.</strong></div><div className="topbar-user">{account.email}</div></header>
+        {message && <div className="notice" role="status">{message}</div>}
+        <section className="content-section">
+          <div className="page-heading"><div><p className="eyebrow">MY CARE</p><h1>{sections.find((section) => section === page)?.replace(/^./, (letter) => letter.toUpperCase())}</h1></div></div>
+          {page === 'overview' && <div>
+            <div className="stat-grid">
+              <div className="stat-card"><span className="stat-label">Upcoming appointments</span><strong>{dashboard.stats?.upcoming ?? 0}</strong></div>
+              <div className="stat-card"><span className="stat-label">Completed appointments</span><strong>{dashboard.stats?.completed ?? 0}</strong></div>
+              <div className="stat-card"><span className="stat-label">Unread notifications</span><strong>{dashboard.unread_notifications ?? 0}</strong></div>
+            </div>
+            <h2>Next appointments</h2><PortalAppointmentList appointments={dashboard.upcoming || []} onCancel={cancelAppointment} onView={viewAppointment} busy={busy} />
+            {dashboard.announcements?.length > 0 && <div className="table-card"><h2>Clinic announcements</h2>{dashboard.announcements.map((item) => <p key={item.id}><strong>{item.title}</strong> — {item.body}</p>)}</div>}
+          </div>}
+          {page === 'appointments' && (selectedAppointment
+            ? <div className="table-card portal-form">
+              <button className="secondary-button" onClick={() => setSelectedAppointment(null)} type="button">Back to appointments</button>
+              <h2>Appointment {selectedAppointment.appointment?.reference_no}</h2>
+              <p>{selectedAppointment.appointment?.appointment_date} · {selectedAppointment.appointment?.appointment_time}</p>
+              <p>Doctor: {selectedAppointment.appointment?.doctor_name || '—'} · Status: {selectedAppointment.appointment?.status}</p>
+              <p>{selectedAppointment.appointment?.reason || 'No reason provided.'}</p>
+            </div>
+            : <><button className="primary-button" onClick={() => setPage('book')} type="button">Book appointment</button><PortalAppointmentList appointments={data.appointments || []} onCancel={cancelAppointment} onView={viewAppointment} busy={busy} /></>)}
+          {page === 'book' && <form className="table-card form-stack portal-form" onSubmit={bookAppointment}>
+            <label>Doctor<select required value={booking.doctor_id} onChange={(event) => setBooking({ ...booking, doctor_id: event.target.value, appointment_time: '' })}><option value="">Select doctor…</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name} · {doctor.specialization || 'General'}</option>)}</select></label>
+            <label>Department<select value="" onChange={async (event) => { if (!event.target.value) return; try { const list = await apiRequest(`/portal/doctors?department_id=${event.target.value}`); setDoctors(list); } catch (error) { setMessage(error.message); } }}><option value="">All departments</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label>
+            <label>Date<input required min={new Date().toISOString().slice(0, 10)} type="date" value={booking.appointment_date} onChange={(event) => setBooking({ ...booking, appointment_date: event.target.value, appointment_time: '' })} /></label>
+            <label>Available time<select required value={booking.appointment_time} onChange={(event) => setBooking({ ...booking, appointment_time: event.target.value })}><option value="">Select time…</option>{slots.filter((slot) => slot.available).map((slot) => <option key={slot.time} value={slot.time}>{slot.label}</option>)}</select></label>
+            <label>Appointment type<select value={booking.type} onChange={(event) => setBooking({ ...booking, type: event.target.value })}>{['consultation', 'follow_up', 'emergency', 'routine_checkup', 'specialist'].map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
+            <label>Reason<textarea maxLength={5000} value={booking.reason} onChange={(event) => setBooking({ ...booking, reason: event.target.value })} /></label>
+            <button className="primary-button" disabled={busy} type="submit">Request appointment</button>
+          </form>}
+          {page === 'records' && (selectedRecord
+            ? <div className="table-card portal-form">
+              <div className="form-actions"><button className="secondary-button" onClick={() => setSelectedRecord(null)} type="button">Back to records</button><button className="secondary-button" onClick={() => window.print()} type="button">Print record</button></div>
+              <h2>{selectedRecord.record?.record_no} · {selectedRecord.record?.visit_date}</h2>
+              <section className="detail-section">
+                <h3>Visit information</h3>
+                <dl>
+                  <div><dt>Doctor</dt><dd>{selectedRecord.record?.doctor_name || '—'}</dd></div>
+                  <div><dt>Specialization</dt><dd>{selectedRecord.record?.specialization || '—'}</dd></div>
+                  <div><dt>Department</dt><dd>{selectedRecord.record?.department_name || '—'}</dd></div>
+                  {selectedRecord.record?.appointment_reference && <div><dt>Appointment</dt><dd>{selectedRecord.record.appointment_reference}</dd></div>}
+                </dl>
+              </section>
+              <section className="detail-section">
+                <h3>Clinical details</h3>
+                <dl>{[
+                  ['Chief complaint', selectedRecord.record?.chief_complaint],
+                  ['Symptoms', selectedRecord.record?.symptoms],
+                  ['Diagnosis', selectedRecord.record?.diagnosis],
+                  ['Diagnosis code', selectedRecord.record?.diagnosis_code],
+                  ['Treatment', selectedRecord.record?.treatment],
+                  ['Clinical notes', selectedRecord.record?.clinical_notes],
+                  ['Follow-up date', selectedRecord.record?.follow_up_date],
+                  ['Follow-up notes', selectedRecord.record?.follow_up_notes],
+                ].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+              </section>
+              {selectedRecord.record?.vital_signs && <section className="detail-section"><h3>Vital signs</h3><pre>{typeof selectedRecord.record.vital_signs === 'string' ? selectedRecord.record.vital_signs : JSON.stringify(selectedRecord.record.vital_signs, null, 2)}</pre></section>}
+              {selectedRecord.prescriptions?.length > 0 && <section className="detail-section">
+                <h3>Prescriptions</h3>
+                <div className="table-scroll"><table><thead><tr><th>Medicine</th><th>Form</th><th>Dosage</th><th>Qty</th><th>Instructions</th></tr></thead><tbody>
+                  {selectedRecord.prescriptions.map((item) => <tr key={item.id}>
+                    <td>{item.medicine_name}</td>
+                    <td>{[item.dosage_form, item.strength].filter(Boolean).join(' ') || '—'}</td>
+                    <td>{item.dosage || '—'}</td>
+                    <td>{item.quantity}</td>
+                    <td>{item.instructions || '—'}</td>
+                  </tr>)}
+                </tbody></table></div>
+              </section>}
+            </div>
+            : <PortalRecords records={data.records || []} onView={viewRecord} />)}
+          {page === 'notifications' && <div className="table-card"><button className="secondary-button" onClick={markAllRead} type="button">Mark all read</button>{(data.notifications || []).map((item) => <article className="portal-notification" key={item.id}><strong>{item.title}</strong><p>{item.message}</p><small>{item.created_at} · {item.is_read ? 'Read' : 'Unread'}</small>{!item.is_read && <button className="page-button" onClick={() => markNotificationRead(item.id)} type="button">Mark read</button>}</article>)}</div>}
+          {page === 'profile' && profile && <>
+            <div className="profile-photo-card">
+              <div className="profile-photo-image">{photoUrl(profile.photo)
+                ? <img alt={`${profile.name} profile`} src={photoUrl(profile.photo)} />
+                : profile.name?.slice(0, 1).toUpperCase()}</div>
+              <div><h2>Profile photo</h2><p>JPG, PNG, GIF, or WebP; maximum 5 MB.</p>
+                <label className="secondary-button file-picker-button">Choose photo<input accept="image/jpeg,image/png,image/gif,image/webp" disabled={busy} onChange={uploadPhoto} type="file" /></label>
+              </div>
+            </div>
+            <div className="profile-grid">
+              <form className="table-card form-stack" onSubmit={saveProfile}><h2>Personal information</h2>{['phone', 'phone_alt', 'address', 'city', 'province', 'occupation'].map((field) => <label key={field}>{field.replaceAll('_', ' ')}<input required={field === 'phone'} value={profile[field] || ''} onChange={(event) => setProfile({ ...profile, [field]: event.target.value })} /></label>)}<button className="primary-button" disabled={busy} type="submit">Save profile</button></form>
+              <form className="table-card form-stack" onSubmit={changePassword}><h2>Change password</h2>{Object.entries({ current_password: 'Current password', new_password: 'New password', new_password_confirmation: 'Confirm new password' }).map(([field, label]) => <label key={field}>{label}<input required type="password" value={passwords[field]} onChange={(event) => setPasswords({ ...passwords, [field]: event.target.value })} /></label>)}<button className="primary-button" disabled={busy} type="submit">Update password</button></form>
+            </div>
+          </>}
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function PortalAppointmentList({ appointments, onCancel, onView, busy }) {
+  if (!appointments.length) return <div className="table-card empty-state">No appointments to display.</div>;
+  return <div className="table-card table-scroll"><table><thead><tr><th>Date</th><th>Time</th><th>Doctor</th><th>Department</th><th>Status</th><th /></tr></thead><tbody>{appointments.map((item) => <tr key={item.id}><td>{item.appointment_date}</td><td>{item.appointment_time}</td><td>{item.doctor_name || '—'}</td><td>{item.department_name || '—'}</td><td>{item.status}</td><td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button>{['pending', 'approved'].includes(item.status) && <button className="page-button" disabled={busy} onClick={() => onCancel(item.id)} type="button">Cancel</button>}</td></tr>)}</tbody></table></div>;
+}
+
+function PortalRecords({ records, onView }) {
+  if (!records.length) return <div className="table-card empty-state">No medical records are available.</div>;
+  return <div className="table-card table-scroll"><table><thead><tr><th>Date</th><th>Record</th><th>Doctor</th><th>Department</th><th>Diagnosis</th><th /></tr></thead><tbody>{records.map((item) => <tr key={item.id}><td>{item.visit_date}</td><td>{item.record_no}</td><td>{item.doctor_name}</td><td>{item.department_name || '—'}</td><td>{item.diagnosis || '—'}</td><td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button></td></tr>)}</tbody></table></div>;
+}

@@ -1,0 +1,51 @@
+# Environment files
+.env
+!.env.example
+
+# Vendor files
+vendor/
+node_modules/
+
+# Local database dump and default-password utilities
+database/clinic_db.sql
+database/install.php
+database/fix_passwords.php
+
+# Upload files
+public/uploads/*
+!public/uploads/.gitkeep
+!public/uploads/patients/.gitkeep
+!public/uploads/doctors/.gitkeep
+!public/uploads/avatars/.gitkeep
+
+# Storage
+storage/logs/*
+storage/cache/*
+storage/backups/*
+!storage/logs/.gitkeep
+!storage/cache/.gitkeep
+!storage/backups/.gitkeep
+
+# Logs
+logs/*
+!logs/.gitkeep
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE files
+.vscode/settings.json
+.idea/
+*.suo
+*.user
+getMessage().PHP_EOL
+
+# Node
+node-server/node_modules/
+node-server/.env
+web-client/node_modules/
+web-client/.env
+web-client/.env.local
+web-client/dist/
