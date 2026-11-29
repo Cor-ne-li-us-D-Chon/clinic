@@ -7,6 +7,8 @@ export default function PasswordRecovery({ portal = false }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [confirmationVisible, setConfirmationVisible] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -45,8 +47,22 @@ export default function PasswordRecovery({ portal = false }) {
         <form className="form-stack" onSubmit={submit}>
           {!isReset && <label>Email address<input autoComplete="email" required type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
           {isReset && <>
-            <label>New password<input autoComplete="new-password" minLength="8" required type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-            <label>Confirm new password<input autoComplete="new-password" minLength="8" required type="password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></label>
+            <label>New password
+              {portal
+                ? <div className="password-field">
+                  <input autoComplete="new-password" minLength="8" required type={passwordVisible ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} />
+                  <button aria-label={`${passwordVisible ? 'Hide' : 'Show'} new password`} className="password-visibility-button" onClick={() => setPasswordVisible(!passwordVisible)} type="button">{passwordVisible ? 'Hide' : 'Show'}</button>
+                </div>
+                : <input autoComplete="new-password" minLength="8" required type="password" value={password} onChange={(event) => setPassword(event.target.value)} />}
+            </label>
+            <label>Confirm new password
+              {portal
+                ? <div className="password-field">
+                  <input autoComplete="new-password" minLength="8" required type={confirmationVisible ? 'text' : 'password'} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} />
+                  <button aria-label={`${confirmationVisible ? 'Hide' : 'Show'} confirmation password`} className="password-visibility-button" onClick={() => setConfirmationVisible(!confirmationVisible)} type="button">{confirmationVisible ? 'Hide' : 'Show'}</button>
+                </div>
+                : <input autoComplete="new-password" minLength="8" required type="password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} />}
+            </label>
           </>}
           {error && <p className="form-error" role="alert">{error}</p>}
           {message && <p className="form-success" role="status">{message}</p>}

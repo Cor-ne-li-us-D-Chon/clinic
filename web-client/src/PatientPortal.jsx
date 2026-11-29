@@ -9,6 +9,7 @@ export default function PatientPortal() {
   const [authMode, setAuthMode] = useState('login');
   const [form, setForm] = useState({ email: '', password: '', patient_code: '', password_confirmation: '' });
   const [rememberMe, setRememberMe] = useState(false);
+  const [authPasswordVisibility, setAuthPasswordVisibility] = useState({ password: false, password_confirmation: false });
   const [data, setData] = useState({});
   const [doctors, setDoctors] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -419,8 +420,18 @@ export default function PatientPortal() {
           <form className="form-stack" onSubmit={submitAuth}>
             {authMode === 'register' && <label>Patient ID<input autoComplete="off" required value={form.patient_code} onChange={(event) => setForm({ ...form, patient_code: event.target.value.toUpperCase() })} /></label>}
             <label>Email address<input autoComplete="username" required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
-            <label>Password<input autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} required type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
-            {authMode === 'register' && <label>Confirm password<input autoComplete="new-password" required type="password" value={form.password_confirmation} onChange={(event) => setForm({ ...form, password_confirmation: event.target.value })} /></label>}
+            <label>Password
+              <div className="password-field">
+                <input autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} required type={authPasswordVisibility.password ? 'text' : 'password'} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} />
+                <button aria-label={`${authPasswordVisibility.password ? 'Hide' : 'Show'} password`} className="password-visibility-button" onClick={() => setAuthPasswordVisibility({ ...authPasswordVisibility, password: !authPasswordVisibility.password })} type="button">{authPasswordVisibility.password ? 'Hide' : 'Show'}</button>
+              </div>
+            </label>
+            {authMode === 'register' && <label>Confirm password
+              <div className="password-field">
+                <input autoComplete="new-password" required type={authPasswordVisibility.password_confirmation ? 'text' : 'password'} value={form.password_confirmation} onChange={(event) => setForm({ ...form, password_confirmation: event.target.value })} />
+                <button aria-label={`${authPasswordVisibility.password_confirmation ? 'Hide' : 'Show'} confirm password`} className="password-visibility-button" onClick={() => setAuthPasswordVisibility({ ...authPasswordVisibility, password_confirmation: !authPasswordVisibility.password_confirmation })} type="button">{authPasswordVisibility.password_confirmation ? 'Hide' : 'Show'}</button>
+              </div>
+            </label>}
             {authMode === 'login' && <label className="remember-me"><input checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} type="checkbox" /><span>Keep me signed in for 30 days</span></label>}
             {message && <p className="form-error" role="alert">{message}</p>}
             <button className="primary-button" disabled={busy} type="submit">{busy ? 'Please wait…' : authMode === 'login' ? 'Sign in' : 'Register'}</button>

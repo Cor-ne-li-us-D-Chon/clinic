@@ -1715,6 +1715,7 @@ tbody tr:last-child td {
 }
 
 .password-field input {
+  width: auto;
   min-width: 0;
   flex: 1;
 }
