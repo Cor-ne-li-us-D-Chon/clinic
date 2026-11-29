@@ -484,6 +484,7 @@ export default function App() {
                   kind={activePage}
                   user={user}
                   initialFormValues={formLaunch?.page === activePage ? formLaunch.values : null}
+                  onClearFormLaunch={() => setFormLaunch(null)}
                   onNavigate={navigateToPage}
                   onMessage={setMessage}
                 />}
@@ -870,7 +871,7 @@ function localDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function ResourcePage({ kind, user, initialFormValues, onNavigate, onMessage }) {
+function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavigate, onMessage }) {
   const resource = resources[kind];
   const [data, setData] = useState({ data: [], total: 0, current_page: 1, last_page: 1 });
   const [search, setSearch] = useState('');
@@ -958,6 +959,7 @@ function ResourcePage({ kind, user, initialFormValues, onNavigate, onMessage }) 
       );
       setFormOpen(false);
       setEditingRecord(null);
+      onClearFormLaunch();
       onMessage('');
       await load();
     } catch (error) {
@@ -1081,7 +1083,7 @@ function ResourcePage({ kind, user, initialFormValues, onNavigate, onMessage }) 
         user={user}
         initialRecord={editingRecord}
         prefillValues={initialFormValues}
-        onClose={() => { setFormOpen(false); setEditingRecord(null); }}
+        onClose={() => { setFormOpen(false); setEditingRecord(null); onClearFormLaunch(); }}
         onSubmit={submitForm}
       />}
       {paymentInvoice && <PaymentForm
