@@ -558,7 +558,7 @@ function Dashboard({ user, onNavigate }) {
       ['patients', 'Total patients', stats.total_patients, '♧'],
       ['appointments', "Today's appointments", stats.today_appointments, '◷'],
       ['appointments', 'Pending appointments', stats.pending_appointments, '⌛'],
-      ['appointments', 'Checked in today', stats.checked_in_today, '✓'],
+      ['doctors', 'Active doctors', stats.total_doctors, '✚'],
     ],
     doctor: [
       ['appointments', 'My appointments today', stats.my_appointments_today, '◷'],
