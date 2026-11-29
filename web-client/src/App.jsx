@@ -1116,6 +1116,22 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         kind={detailResource.kind}
         id={detailResource.id}
         onClose={() => setDetailResource(null)}
+        onBookAppointment={(patient) => {
+          setDetailResource(null);
+          onNavigate('appointments', {
+            patient_id: patient.id,
+            patient_name: patient.name,
+            patient_code: patient.patient_id,
+          });
+        }}
+        onOpenRelated={(kind, id) => {
+          if (kind === 'billing') {
+            setDetailResource(null);
+            setInvoiceId(id);
+          } else {
+            setDetailResource({ kind, id });
+          }
+        }}
         onCreateRecord={(appointment) => {
           setDetailResource(null);
           onNavigate('records', {
@@ -1160,6 +1176,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         canCreateRecord={['admin', 'doctor', 'receptionist'].includes(user.role)}
         canCreateInvoice={['admin', 'accountant', 'receptionist'].includes(user.role)}
         canCreateDispense={['admin', 'doctor'].includes(user.role)}
+        canBookAppointment={['admin', 'doctor', 'receptionist'].includes(user.role)}
       />}
     </section>
   );
@@ -1207,6 +1224,8 @@ function ResourceDetails({
   kind,
   id,
   onClose,
+  onBookAppointment,
+  onOpenRelated,
   onCreateRecord,
   onCreateInvoice,
   onCreateDispense,
@@ -1214,6 +1233,7 @@ function ResourceDetails({
   canCreateRecord,
   canCreateInvoice,
   canCreateDispense,
+  canBookAppointment,
 }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -1261,6 +1281,9 @@ function ResourceDetails({
             <div><h3>{person.name}</h3><p>{person.patient_id} · {person.gender} · {calculateAge(person.date_of_birth) ?? '—'} years</p></div>
             <span className={`badge badge--${person.status}`}>{person.status}</span>
           </div>
+          {canBookAppointment && <div className="form-actions">
+            <button className="primary-button" onClick={() => onBookAppointment(person)} type="button">Book appointment</button>
+          </div>}
           <div className="detail-grid">
             <DetailSection title="Personal details" entries={[
               ['Phone', person.phone], ['Alternate phone', person.phone_alt], ['Email', person.email],
@@ -1281,15 +1304,15 @@ function ResourceDetails({
           <DetailTable columns={['Reference', 'Doctor', 'Date', 'Type', 'Status']} rows={result.appointments.map((item) => [
             item.reference_no, item.doctor_name, `${item.appointment_date} ${item.appointment_time || ''}`,
             item.type, item.status,
-          ])} />
+          ])} rowActions={result.appointments.map((item) => ({ kind: 'appointments', id: item.id }))} onOpenRow={onOpenRelated} />
           <DetailSection title={`Medical records (${result.medicalRecords.length})`} entries={[]} />
           <DetailTable columns={['Record', 'Doctor', 'Visit date', 'Diagnosis']} rows={result.medicalRecords.map((item) => [
             item.record_no, item.doctor_name, item.visit_date, item.diagnosis,
-          ])} />
+          ])} rowActions={result.medicalRecords.map((item) => ({ kind: 'records', id: item.id }))} onOpenRow={onOpenRelated} />
           <DetailSection title={`Invoices (${result.invoices.length})`} entries={[]} />
           <DetailTable columns={['Invoice', 'Total', 'Paid', 'Balance', 'Status']} rows={result.invoices.map((item) => [
             item.invoice_no, item.total_amount, item.amount_paid, item.balance_due, item.payment_status,
-          ])} />
+          ])} rowActions={result.invoices.map((item) => ({ kind: 'billing', id: item.id }))} onOpenRow={onOpenRelated} />
         </>}
         {kind === 'doctors' && result?.doctor && <>
           <div className="detail-person">
@@ -1392,14 +1415,17 @@ function DetailSection({ title, entries }) {
   );
 }
 
-function DetailTable({ columns, rows }) {
+function DetailTable({ columns, rows, rowActions, onOpenRow }) {
   return (
     <div className="table-scroll detail-table">
       <table>
-        <thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
+        <thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}{rowActions && <th>Details</th>}</tr></thead>
         <tbody>{rows.length
-          ? rows.map((row, index) => <tr key={`${row[0]}-${index}`}>{row.map((value, cellIndex) => <td key={cellIndex}>{value == null || value === '' ? '—' : String(value)}</td>)}</tr>)
-          : <tr><td className="empty-state" colSpan={columns.length}>No records found.</td></tr>}
+          ? rows.map((row, index) => <tr key={`${row[0]}-${index}`}>
+            {row.map((value, cellIndex) => <td key={cellIndex}>{value == null || value === '' ? '—' : String(value)}</td>)}
+            {rowActions && <td><button className="page-button" onClick={() => onOpenRow(rowActions[index].kind, rowActions[index].id)} type="button">Open</button></td>}
+          </tr>)
+          : <tr><td className="empty-state" colSpan={columns.length + Number(Boolean(rowActions))}>No records found.</td></tr>}
         </tbody>
       </table>
     </div>
