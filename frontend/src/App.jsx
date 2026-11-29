@@ -1628,6 +1628,15 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
           setDetailResource(null);
           onNavigate('appointments', { doctor_id: doctor.id });
         }}
+        onEditDoctor={(doctor) => {
+          setDetailResource(null);
+          setEditingRecord(doctor);
+          setFormOpen(true);
+        }}
+        onManageDoctorSchedule={(doctor) => {
+          setDetailResource(null);
+          setScheduleDoctor(doctor);
+        }}
         onOpenRelated={(kind, id) => {
           if (kind === 'billing') {
             setDetailResource(null);
@@ -1737,6 +1746,8 @@ function ResourceDetails({
   onEditAppointment,
   onBookAppointment,
   onBookDoctorAppointment,
+  onEditDoctor,
+  onManageDoctorSchedule,
   onOpenRelated,
   onCreateRecord,
   onCreateInvoice,
@@ -1873,6 +1884,8 @@ function ResourceDetails({
           </div>
           <div className="form-actions">
             <button className="primary-button" onClick={() => onBookDoctorAppointment(person)} type="button">Book appointment</button>
+            <button className="secondary-button" onClick={() => onManageDoctorSchedule(person)} type="button">Schedule</button>
+            <button className="secondary-button" onClick={() => onEditDoctor(person)} type="button">Edit doctor</button>
           </div>
           <DetailSection title="Professional details" entries={[
             ['Department', person.department_name], ['Email', person.email], ['Phone', person.phone],
@@ -1882,9 +1895,16 @@ function ResourceDetails({
             ['Address', person.address], ['Biography', person.bio],
           ]} />
           <h3 className="detail-section-title">Weekly schedule</h3>
-          <DetailTable columns={['Day', 'Start', 'End', 'Slot (min)', 'Max patients']} rows={days.map((day, index) => {
+          <DetailTable columns={['Day', 'Start', 'End', 'Slot (min)', 'Max patients', 'Available']} rows={days.map((day, index) => {
             const item = schedule.find((entry) => Number(entry.day_of_week) === index);
-            return [day, item?.start_time || 'Off', item?.end_time || '—', item?.slot_minutes || '—', item?.max_patients || '—'];
+            return [
+              day,
+              item?.start_time ? String(item.start_time).slice(0, 5) : '—',
+              item?.end_time ? String(item.end_time).slice(0, 5) : '—',
+              item?.slot_minutes || '—',
+              item?.max_patients || '—',
+              item ? Number(item.is_available) === 1 ? 'Yes' : 'No' : 'Off',
+            ];
           })} />
         </>}
         {kind === 'records' && result?.record && <>
