@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { apiRequest, ApiError, initializeCsrf, photoUrl } from './api.js';
+import { parseVitalSignsInput } from './form-values.js';
 
 const navigation = [
   { id: 'dashboard', label: 'Overview', roles: [] },
@@ -2073,20 +2074,6 @@ function parseVitalSigns(value) {
   } catch {
     return { 'unparsed vital signs': value };
   }
-}
-
-function parseVitalSignsInput(value) {
-  if (!value.trim()) return null;
-  let parsed;
-  try {
-    parsed = JSON.parse(value);
-  } catch {
-    throw new Error('Vital signs must be valid JSON.');
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Vital signs must be a JSON object.');
-  }
-  return parsed;
 }
 
 function calculateAge(dateOfBirth) {
