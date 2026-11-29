@@ -999,6 +999,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   const [scheduleDoctor, setScheduleDoctor] = useState(null);
   const [stockMedicine, setStockMedicine] = useState(null);
   const [invoiceId, setInvoiceId] = useState(null);
+  const [invoiceDetailsVersion, setInvoiceDetailsVersion] = useState(0);
   const [patientCard, setPatientCard] = useState(null);
   const [detailResource, setDetailResource] = useState(null);
   const [doctorDepartments, setDoctorDepartments] = useState([]);
@@ -1428,16 +1429,6 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         onClose={() => { setFormOpen(false); setEditingRecord(null); onClearFormLaunch(); }}
         onSubmit={submitForm}
       />}
-      {paymentInvoice && <PaymentForm
-        invoice={paymentInvoice}
-        onClose={() => setPaymentInvoice(null)}
-        onSubmit={async (payment) => {
-          await apiRequest(`/billing/${paymentInvoice.id}/payment`, { method: 'POST', body: payment });
-          setPaymentInvoice(null);
-          await load();
-          onMessage('Payment recorded.');
-        }}
-      />}
       {scheduleDoctor && <ScheduleEditor doctor={scheduleDoctor} onClose={() => setScheduleDoctor(null)} onSaved={async () => {
         setScheduleDoctor(null);
         onMessage('Doctor schedule saved.');
@@ -1449,7 +1440,23 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         onMessage('Stock movement recorded.');
         await load();
       }} />}
-      {invoiceId && <InvoiceDetails invoiceId={invoiceId} onClose={() => setInvoiceId(null)} />}
+      {invoiceId && <InvoiceDetails
+        invoiceId={invoiceId}
+        refreshToken={invoiceDetailsVersion}
+        onAddPayment={(invoice) => setPaymentInvoice(invoice)}
+        onClose={() => setInvoiceId(null)}
+      />}
+      {paymentInvoice && <PaymentForm
+        invoice={paymentInvoice}
+        onClose={() => setPaymentInvoice(null)}
+        onSubmit={async (payment) => {
+          await apiRequest(`/billing/${paymentInvoice.id}/payment`, { method: 'POST', body: payment });
+          setPaymentInvoice(null);
+          setInvoiceDetailsVersion((version) => version + 1);
+          await load();
+          onMessage('Payment recorded.');
+        }}
+      />}
       {patientCard && <PatientCardPrint patient={patientCard} onClose={() => setPatientCard(null)} />}
       {detailResource && <ResourceDetails
         kind={detailResource.kind}
@@ -2180,7 +2187,7 @@ function PatientSearchField({ initialRecord, onError, onSelect }) {
   </div>;
 }
 
-function InvoiceDetails({ invoiceId, onClose }) {
+function InvoiceDetails({ invoiceId, onClose, onAddPayment, refreshToken }) {
   const [receipt, setReceipt] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -2189,13 +2196,17 @@ function InvoiceDetails({ invoiceId, onClose }) {
       .then((response) => { if (active) setReceipt(response); })
       .catch((requestError) => { if (active) setError(requestError.message); });
     return () => { active = false; };
-  }, [invoiceId]);
+  }, [invoiceId, refreshToken]);
 
   const invoice = receipt?.invoice;
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section aria-labelledby="invoice-title" aria-modal="true" className="modal invoice-modal" role="dialog">
-        <div className="modal-heading no-print"><div><p className="eyebrow">BILLING</p><h2 id="invoice-title">Invoice details</h2></div><div><button className="secondary-button" disabled={!receipt} onClick={() => window.print()} type="button">Print receipt</button> <button className="icon-button" onClick={onClose} type="button" aria-label="Close">×</button></div></div>
+        <div className="modal-heading no-print"><div><p className="eyebrow">BILLING</p><h2 id="invoice-title">Invoice details</h2></div><div>
+          {invoice && Number(invoice.balance_due) > 0 && invoice.payment_status !== 'cancelled' && <button className="primary-button" onClick={() => onAddPayment(invoice)} type="button">Record payment</button>}
+          <button className="secondary-button" disabled={!receipt} onClick={() => window.print()} type="button">Print receipt</button>
+          <button className="icon-button" onClick={onClose} type="button" aria-label="Close">×</button>
+        </div></div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {!receipt ? <p>Loading invoice…</p> : <div className="printable-invoice">
           <header className="receipt-header">
@@ -2204,16 +2215,25 @@ function InvoiceDetails({ invoiceId, onClose }) {
             <p>{[receipt.clinicSettings?.clinic_phone, receipt.clinicSettings?.clinic_email].filter(Boolean).join(' · ')}</p>
             <h2>Invoice {invoice.invoice_no}</h2>
             <p>Patient: {invoice.patient_name || '—'} · Patient ID: {invoice.patient_code || '—'} · Phone: {invoice.patient_phone || '—'}</p>
-            <p>Created: {invoice.created_at} · Due: {invoice.due_date || '—'}</p>
+            <p>Created: {String(invoice.created_at || '').slice(0, 10)} · Due: {invoice.due_date || '—'}</p>
+            {invoice.patient_address && <p>{invoice.patient_address}</p>}
           </header>
           <div className="table-scroll"><table><thead><tr><th>Item</th><th>Type</th><th>Qty</th><th>Unit price</th><th>Total</th></tr></thead><tbody>
-            {receipt.items.map((item) => <tr key={item.id}><td>{item.description}</td><td>{item.item_type}</td><td>{item.quantity}</td><td>{item.unit_price}</td><td>{item.total_price}</td></tr>)}
+            {receipt.items.map((item) => <tr key={item.id}><td>{item.description}</td><td>{String(item.item_type).replaceAll('_', ' ')}</td><td>{Number(item.quantity).toFixed(2)}</td><td>{formatCurrency(item.unit_price)}</td><td>{formatCurrency(item.total_price)}</td></tr>)}
           </tbody></table></div>
-          <div className="receipt-totals"><p>Subtotal: {invoice.subtotal}</p><p>Discount: {invoice.discount_amount}</p><p>Tax: {invoice.tax_amount}</p><p><strong>Total: {invoice.total_amount}</strong></p><p>Paid: {invoice.amount_paid} · Balance: {invoice.balance_due}</p><p>Status: {invoice.payment_status}</p></div>
+          <div className="receipt-totals">
+            <p>Subtotal: {formatCurrency(invoice.subtotal)}</p>
+            <p>Discount: {formatCurrency(invoice.discount_amount)}</p>
+            <p>Tax ({invoice.tax_rate}%): {formatCurrency(invoice.tax_amount)}</p>
+            <p><strong>Total: {formatCurrency(invoice.total_amount)}</strong></p>
+            <p>Paid: {formatCurrency(invoice.amount_paid)} · Balance: {formatCurrency(invoice.balance_due)}</p>
+            <p>Status: <span className={`badge badge--${invoice.payment_status}`}>{String(invoice.payment_status).replaceAll('_', ' ')}</span></p>
+          </div>
           <h3>Payments</h3>
           {receipt.payments.length
-            ? <div className="table-scroll"><table><thead><tr><th>Payment</th><th>Date</th><th>Method</th><th>Amount</th><th>Reference</th></tr></thead><tbody>{receipt.payments.map((payment) => <tr key={payment.id}><td>{payment.payment_no}</td><td>{payment.payment_date}</td><td>{String(payment.payment_method).replaceAll('_', ' ')}</td><td>{payment.amount_paid}</td><td>{payment.transaction_ref || '—'}</td></tr>)}</tbody></table></div>
+            ? <div className="table-scroll"><table><thead><tr><th>Payment</th><th>Date</th><th>Method</th><th>Amount</th><th>Reference</th><th>Received by</th></tr></thead><tbody>{receipt.payments.map((payment) => <tr key={payment.id}><td>{payment.payment_no}</td><td>{String(payment.payment_date).slice(0, 10)}</td><td>{String(payment.payment_method).replaceAll('_', ' ')}</td><td>{formatCurrency(payment.amount_paid)}</td><td>{payment.transaction_ref || '—'}</td><td>{payment.received_by_name || '—'}</td></tr>)}</tbody></table></div>
             : <p>No payments have been recorded.</p>}
+          {invoice.notes && <section><h3>Notes</h3><p>{invoice.notes}</p></section>}
           <footer className="receipt-footer">
             <p>Thank you for choosing {receipt.clinicSettings?.clinic_name || 'Clinic'}.</p>
             <p>This is a computer-generated receipt. No signature required.</p>
