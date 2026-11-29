@@ -26,6 +26,8 @@ export default function PatientPortal() {
   const [appointmentStatus, setAppointmentStatus] = useState('');
   const [appointmentPage, setAppointmentPage] = useState(1);
   const [appointmentsLoading, setAppointmentsLoading] = useState(false);
+  const [recordPage, setRecordPage] = useState(1);
+  const [recordsLoading, setRecordsLoading] = useState(false);
   const [passwords, setPasswords] = useState({ current_password: '', new_password: '', new_password_confirmation: '' });
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -56,7 +58,7 @@ export default function PatientPortal() {
       : page === 'appointments'
         ? Promise.resolve({})
         : page === 'records'
-          ? apiRequest('/portal/records').then((response) => ({ records: response.data }))
+          ? Promise.resolve({})
           : page === 'notifications'
             ? apiRequest('/portal/notifications').then((response) => ({ notifications: response.data }))
             : page === 'profile'
@@ -71,6 +73,26 @@ export default function PatientPortal() {
     }
     return () => { active = false; };
   }, [account, page]);
+
+  useEffect(() => {
+    if (!account || page !== 'records') return undefined;
+    let active = true;
+    setRecordsLoading(true);
+    const query = new URLSearchParams({ page: String(recordPage), per_page: '10' });
+    apiRequest(`/portal/records?${query}`)
+      .then((response) => {
+        if (active) {
+          setData((current) => ({
+            ...current,
+            records: response.data,
+            recordsPagination: response,
+          }));
+        }
+      })
+      .catch((error) => { if (active) setMessage(error.message); })
+      .finally(() => { if (active) setRecordsLoading(false); });
+    return () => { active = false; };
+  }, [account, page, recordPage]);
 
   useEffect(() => {
     if (!account || page !== 'appointments') return undefined;
@@ -484,7 +506,7 @@ export default function PatientPortal() {
                 </tbody></table></div>
               </section>}
             </div>
-            : <PortalRecords records={data.records || []} onView={viewRecord} />)}
+            : <PortalRecords records={data.records || []} loading={recordsLoading} pagination={data.recordsPagination} onPageChange={setRecordPage} onView={viewRecord} />)}
           {page === 'notifications' && <div className="table-card"><button className="secondary-button" onClick={markAllRead} type="button">Mark all read</button>{(data.notifications || []).map((item) => <article className="portal-notification" key={item.id}><strong>{item.title}</strong><p>{item.message}</p><small>{item.created_at} · {item.is_read ? 'Read' : 'Unread'}</small>{!item.is_read && <button className="page-button" onClick={() => markNotificationRead(item.id)} type="button">Mark read</button>}</article>)}</div>}
           {page === 'profile' && profile && <>
             <div className="profile-photo-card">
@@ -525,9 +547,13 @@ function PortalAppointmentList({ appointments, onCancel, onView, busy, loading =
   </div>;
 }
 
-function PortalRecords({ records, onView }) {
+function PortalRecords({ records, onView, loading = false, pagination, onPageChange }) {
+  if (loading) return <div className="table-card empty-state">Loading medical records…</div>;
   if (!records.length) return <div className="table-card empty-state">No medical records are available.</div>;
-  return <div className="table-card table-scroll"><table><thead><tr><th>Date</th><th>Record</th><th>Doctor</th><th>Department</th><th>Diagnosis</th><th /></tr></thead><tbody>{records.map((item) => <tr key={item.id}><td>{item.visit_date}</td><td>{item.record_no}</td><td>{item.doctor_name}</td><td>{item.department_name || '—'}</td><td>{item.diagnosis || '—'}</td><td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button></td></tr>)}</tbody></table></div>;
+  return <div className="table-card">
+    <div className="table-scroll"><table><thead><tr><th>Date</th><th>Record</th><th>Doctor</th><th>Department</th><th>Diagnosis</th><th /></tr></thead><tbody>{records.map((item) => <tr key={item.id}><td>{item.visit_date}</td><td>{item.record_no}</td><td>{item.doctor_name}</td><td>{item.department_name || '—'}</td><td>{item.diagnosis || '—'}</td><td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button></td></tr>)}</tbody></table></div>
+    {pagination && <div className="table-footer"><span>{pagination.total} records · Page {pagination.current_page} of {pagination.last_page}</span><div><button className="page-button" disabled={pagination.current_page <= 1} onClick={() => onPageChange(pagination.current_page - 1)} type="button">Previous</button><button className="page-button" disabled={pagination.current_page >= pagination.last_page} onClick={() => onPageChange(pagination.current_page + 1)} type="button">Next</button></div></div>}
+  </div>;
 }
 
 function dateInputValue(date) {
