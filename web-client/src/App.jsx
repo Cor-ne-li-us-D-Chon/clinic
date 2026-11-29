@@ -9,7 +9,8 @@ const navigation = [
   { id: 'appointmentCalendar', label: 'Appointment calendar', roles: ['admin', 'receptionist', 'doctor'] },
   { id: 'appointmentQueue', label: "Today's queue", roles: ['admin', 'receptionist', 'doctor'] },
   { id: 'records', label: 'Medical records', roles: ['admin', 'receptionist', 'doctor'] },
-  { id: 'pharmacy', label: 'Pharmacy', roles: ['admin', 'pharmacist', 'doctor'] },
+  { id: 'pharmacyOverview', label: 'Pharmacy overview', roles: ['admin', 'pharmacist', 'doctor'] },
+  { id: 'pharmacy', label: 'Medicines', roles: ['admin', 'pharmacist', 'doctor'] },
   { id: 'pharmacyCategories', label: 'Medicine categories', roles: ['admin', 'pharmacist', 'doctor'] },
   { id: 'stock', label: 'Low stock', roles: ['admin', 'pharmacist', 'doctor'] },
   { id: 'expiry', label: 'Expiry tracking', roles: ['admin', 'pharmacist', 'doctor'] },
@@ -487,6 +488,8 @@ export default function App() {
             ? <AppointmentCalendar onMessage={setMessage} />
           : activePage === 'appointmentQueue'
             ? <AppointmentQueue onMessage={setMessage} />
+          : activePage === 'pharmacyOverview'
+            ? <PharmacyOverview onNavigate={navigateToPage} />
           : activePage === 'reports'
             ? <ReportsPage onMessage={setMessage} />
             : activePage === 'audit'
@@ -728,6 +731,73 @@ function DashboardList({ items = [], empty, render }) {
   return items.length
     ? <ul className="dashboard-list">{items.map((item) => <li key={item.id}>{render(item)}</li>)}</ul>
     : <p className="dashboard-empty">{empty}</p>;
+}
+
+function PharmacyOverview({ onNavigate }) {
+  const [inventory, setInventory] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    apiRequest('/pharmacy/inventory')
+      .then((result) => { if (active) setInventory(result); })
+      .catch((requestError) => { if (active) setError(requestError.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const stats = inventory?.stats || {};
+  const cards = [
+    ['Medicines', stats.total, 'pharmacy'],
+    ['Low stock', stats.low_stock, 'stock'],
+    ['Out of stock', stats.out_of_stock, 'stock'],
+    ['Expiring within 30 days', stats.expiring, 'expiry'],
+  ];
+
+  return (
+    <section className="content-section">
+      <div className="page-heading">
+        <div><p className="eyebrow">PHARMACY</p><h1>Overview</h1><p>Monitor medicine inventory and take action on stock alerts.</p></div>
+        <div className="page-heading-actions">
+          <button className="primary-button" onClick={() => onNavigate('pharmacy', {})} type="button">Add medicine</button>
+          <button className="secondary-button" onClick={() => onNavigate('dispense')} type="button">Dispense medicine</button>
+        </div>
+      </div>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="stat-grid pharmacy-stat-grid">
+        {cards.map(([label, value, page]) => <button className="stat-card" key={label} onClick={() => onNavigate(page)} type="button">
+          <span className="stat-label">{label}</span>
+          <strong>{loading ? '…' : value == null ? '—' : value}</strong>
+          <span className="stat-link">View {label.toLowerCase()} <span aria-hidden="true">→</span></span>
+        </button>)}
+      </div>
+      <div className="dashboard-content-grid">
+        <section className="table-card">
+          <div className="dashboard-panel-heading"><h2>Low stock</h2><button className="page-button" onClick={() => onNavigate('stock')} type="button">View all</button></div>
+          {loading
+            ? <p className="dashboard-empty">Loading low-stock medicines…</p>
+            : error
+              ? <p className="dashboard-empty">Inventory data is unavailable.</p>
+              : <DashboardList items={(inventory?.low_stock || []).slice(0, 8)} empty="All stock levels are OK." render={(item) => <>
+                <span><strong>{item.name}</strong><small>{item.category_name || ''}</small></span>
+                <span className="dashboard-list-value">{item.quantity_in_stock} left<small>Min: {item.reorder_level}</small></span>
+              </>} />}
+        </section>
+        <section className="table-card">
+          <div className="dashboard-panel-heading"><h2>Expiring soon (30 days)</h2><button className="page-button" onClick={() => onNavigate('expiry')} type="button">View all</button></div>
+          {loading
+            ? <p className="dashboard-empty">Loading expiring medicines…</p>
+            : error
+              ? <p className="dashboard-empty">Inventory data is unavailable.</p>
+              : <DashboardList items={(inventory?.expiring || []).slice(0, 8)} empty="No medicines expiring soon." render={(item) => <>
+                <span><strong>{item.name}</strong><small>{item.batch_number || ''}</small></span>
+                <span className="dashboard-list-value">{String(item.expiry_date).slice(0, 10)}<small>{item.quantity_in_stock} units</small></span>
+              </>} />}
+        </section>
+      </div>
+    </section>
+  );
 }
 
 function formatCurrency(value) {
