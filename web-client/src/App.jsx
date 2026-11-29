@@ -306,7 +306,9 @@ const resources = {
     endpoint: '/portal/admin/announcements',
     columns: [
       ['title', 'Title'],
+      ['body', 'Message'],
       ['type', 'Type'],
+      ['is_published', 'Visibility'],
       ['expires_at', 'Expires'],
       ['created_by_name', 'Created by'],
     ],
@@ -314,7 +316,8 @@ const resources = {
       { name: 'title', label: 'Title', required: true },
       { name: 'body', label: 'Announcement', type: 'textarea', required: true },
       { name: 'type', label: 'Type', type: 'select', required: true, options: ['info', 'warning', 'success', 'danger'], initial: 'info' },
-      { name: 'expires_at', label: 'Expiry date', type: 'date' },
+      { name: 'expires_at', label: 'Expires at', type: 'datetime-local' },
+      { name: 'is_published', label: 'Publish immediately', type: 'checkbox', initial: true },
     ],
     actions: true,
     canCreate: true,
@@ -1266,9 +1269,10 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                         <td key={field}>{field === 'status' || field === 'payment_status'
                           ? <span className={`badge badge--${record[field]}`}>{String(record[field] || '—').replace('_', ' ')}
                           </span>
-                          : field === 'is_read' ? (record[field] ? 'Yes' : 'No')
-                            : field === 'last_login_at' ? (record[field] ? new Date(record[field]).toLocaleString() : 'Never')
-                              : record[field] || '—'}</td>
+                          : field === 'is_published' ? <span className={`badge badge--${Number(record[field]) === 1 ? 'active' : 'inactive'}`}>{Number(record[field]) === 1 ? 'Published' : 'Draft'}</span>
+                            : field === 'is_read' ? (record[field] ? 'Yes' : 'No')
+                              : field === 'last_login_at' ? (record[field] ? new Date(record[field]).toLocaleString() : 'Never')
+                                : record[field] || '—'}</td>
                       ))}
                       {hasActions && <td>
                         {resource.editable
@@ -1752,6 +1756,9 @@ function calculateAge(dateOfBirth) {
 function ResourceForm({ kind, resource, user, initialRecord, prefillValues, onClose, onSubmit }) {
   const initialValues = Object.fromEntries(resource.fields.map((field) => {
     const value = initialRecord?.[field.name] ?? prefillValues?.[field.name];
+    if (field.type === 'checkbox') {
+      return [field.name, value == null ? Boolean(field.initial) : value === true || value === 1 || value === '1'];
+    }
     return [field.name, value == null
       ? field.initial || (kind === 'appointments' && field.name === 'appointment_date' ? localDateKey(new Date()) : '')
       : (field.name === 'vital_signs' && typeof value === 'object'
@@ -1873,6 +1880,8 @@ function ResourceForm({ kind, resource, user, initialRecord, prefillValues, onCl
                     <option value="">{slotsLoading ? 'Loading available times…' : appointmentSlots.length ? 'Select available time…' : 'No available times'}</option>
                     {appointmentSlots.map((slot) => <option key={slot.time} value={slot.time}>{slot.label}</option>)}
                   </select>
+                : field.type === 'checkbox'
+                  ? <input checked={Boolean(values[field.name])} onChange={(event) => setValues({ ...values, [field.name]: event.target.checked })} type="checkbox" />
                 : field.type === 'select'
                   ? <select onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} required={field.required} value={values[field.name]}><option value="">Select…</option>{field.options.map((option) => <option key={option} value={option}>{option.replace('_', ' ')}</option>)}</select>
                   : field.type === 'doctors' || field.type === 'roles' || field.type === 'categories' || field.type === 'departments' || field.type === 'doctorUsers'

@@ -1330,19 +1330,30 @@ async function listAnnouncements(req, res, next) {
 }
 
 async function createAnnouncement(req, res, next) {
-  const { title, body, type = 'info', expires_at: expiresAt = null } = req.body || {};
+  const {
+    title,
+    body,
+    type = 'info',
+    expires_at: expiresAt = null,
+    is_published: publishedValue = true,
+  } = req.body || {};
+  const isPublished = publishedValue === true || publishedValue === 1 || publishedValue === '1';
   if (typeof title !== 'string' || title.trim().length < 2 || title.trim().length > 200
       || typeof body !== 'string' || !body.trim() || body.length > 10000
       || !['info', 'warning', 'success', 'danger'].includes(type)
-      || (expiresAt !== null && expiresAt !== '' && !isDate(expiresAt))) {
+      || ![true, false, 1, 0, '1', '0'].includes(publishedValue)
+      || (expiresAt !== null && expiresAt !== '' && !isDate(expiresAt) && !isDateTimeLocal(expiresAt))) {
     return res.status(400).json({ error: 'A title, body, valid announcement type, and optional expiry date are required' });
   }
+  const normalizedExpiry = isDateTimeLocal(expiresAt)
+    ? `${expiresAt.replace('T', ' ')}:00`
+    : expiresAt || null;
   try {
     const [result] = await getPool().execute(
       `INSERT INTO portal_announcements
        (title, body, type, is_published, published_at, expires_at, created_by)
-       VALUES (?, ?, ?, 1, NOW(), ?, ?)`,
-      [title.trim(), body.trim(), type, expiresAt || null, req.user.id],
+       VALUES (?, ?, ?, ?, IF(? = 1, NOW(), NULL), ?, ?)`,
+      [title.trim(), body.trim(), type, isPublished ? 1 : 0, isPublished ? 1 : 0, normalizedExpiry, req.user.id],
     );
     const [rows] = await getPool().execute(
       'SELECT * FROM portal_announcements WHERE id = ?',
@@ -1449,6 +1460,12 @@ function isDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function isDateTimeLocal(value) {
+  return typeof value === 'string'
+    && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+    && isDate(value.slice(0, 10));
 }
 
 function isTime(value) {
