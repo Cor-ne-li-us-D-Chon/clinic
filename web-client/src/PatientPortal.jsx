@@ -8,6 +8,7 @@ export default function PatientPortal() {
   const [page, setPage] = useState('overview');
   const [authMode, setAuthMode] = useState('login');
   const [form, setForm] = useState({ email: '', password: '', patient_code: '', password_confirmation: '' });
+  const [rememberMe, setRememberMe] = useState(false);
   const [data, setData] = useState({});
   const [doctors, setDoctors] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -200,7 +201,10 @@ export default function PatientPortal() {
     try {
       await initializeCsrf('/portal/csrf');
       if (authMode === 'login') {
-        const response = await apiRequest('/portal/login', { method: 'POST', body: { email: form.email, password: form.password } });
+        const response = await apiRequest('/portal/login', {
+          method: 'POST',
+          body: { email: form.email, password: form.password, remember: rememberMe },
+        });
         setAccount(response.account);
       } else {
         const response = await apiRequest('/portal/register', { method: 'POST', body: form });
@@ -417,6 +421,7 @@ export default function PatientPortal() {
             <label>Email address<input autoComplete="username" required type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
             <label>Password<input autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} required type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
             {authMode === 'register' && <label>Confirm password<input autoComplete="new-password" required type="password" value={form.password_confirmation} onChange={(event) => setForm({ ...form, password_confirmation: event.target.value })} /></label>}
+            {authMode === 'login' && <label className="remember-me"><input checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} type="checkbox" /><span>Keep me signed in for 30 days</span></label>}
             {message && <p className="form-error" role="alert">{message}</p>}
             <button className="primary-button" disabled={busy} type="submit">{busy ? 'Please wait…' : authMode === 'login' ? 'Sign in' : 'Register'}</button>
           </form>

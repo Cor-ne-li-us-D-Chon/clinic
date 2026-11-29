@@ -105,6 +105,22 @@ button:disabled {
   gap: 18px;
 }
 
+.form-stack .remember-me {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #3d4960;
+  font-weight: 500;
+}
+
+.form-stack .remember-me input[type="checkbox"] {
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: #177d70;
+}
+
 .form-stack label,
 .form-field {
   display: grid;

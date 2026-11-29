@@ -116,6 +116,12 @@ if (!Session::has('portal_account_id') && !empty($_COOKIE['portal_remember'])) {
             $portalModel   = new PatientAccountModel();
             $portalAccount = $portalModel->findByRememberToken($_COOKIE['portal_remember']);
             if ($portalAccount) {
+                if (!hash_equals(
+                    hash('sha256', $_COOKIE['portal_remember']),
+                    (string)($portalAccount['remember_token'] ?? '')
+                )) {
+                    $portalModel->setRememberToken((int)$portalAccount['id'], $_COOKIE['portal_remember']);
+                }
                 Session::set('portal_account_id', $portalAccount['id']);
                 Session::set('portal_patient',    $portalAccount);
             } else {

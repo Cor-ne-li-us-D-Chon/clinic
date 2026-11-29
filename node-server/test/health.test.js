@@ -90,6 +90,24 @@ test('patient portal routes are mounted and require a portal session', async () 
   assert.deepEqual(await scheduleResponse.json(), { error: 'Patient portal authentication required' });
 });
 
+test('patient login rejects a non-boolean remember option without database access', async () => {
+  const csrfResponse = await fetch(`${baseUrl}/api/portal/csrf`);
+  const csrfBody = await csrfResponse.json();
+  const csrfCookie = csrfResponse.headers.get('set-cookie').split(';', 1)[0];
+  const loginResponse = await fetch(`${baseUrl}/api/portal/login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: csrfCookie,
+      'X-CSRF-Token': csrfBody.csrfToken,
+    },
+    body: JSON.stringify({ email: 'patient@example.com', password: 'password', remember: 'true' }),
+  });
+
+  assert.equal(loginResponse.status, 400);
+  assert.deepEqual(await loginResponse.json(), { error: 'Remember me must be a boolean value' });
+});
+
 test('staff and patient password reset routes reject malformed tokens without database access', async () => {
   for (const path of ['/auth/reset-password', '/portal/reset-password']) {
     const csrfResponse = await fetch(`${baseUrl}/api${path.split('/').slice(0, 2).join('/')}/csrf`);

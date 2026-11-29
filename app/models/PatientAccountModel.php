@@ -74,13 +74,14 @@ class PatientAccountModel extends BaseModel
 
     public function findByRememberToken(string $token): ?array
     {
+        $hashedToken = hash('sha256', $token);
         return Database::selectOne(
             "SELECT pa.*, p.name, p.phone, p.photo, p.gender, p.date_of_birth,
                     p.blood_group, p.patient_id AS patient_code, p.id AS patient_record_id
              FROM patient_accounts pa
              JOIN patients p ON pa.patient_id = p.id
-             WHERE pa.remember_token = ? AND pa.status = 'active'",
-            [$token]
+             WHERE pa.remember_token IN (?, ?) AND pa.status = 'active'",
+            [$hashedToken, $token]
         );
     }
 
@@ -182,9 +183,10 @@ class PatientAccountModel extends BaseModel
 
     public function setRememberToken(int $accountId, string $token): void
     {
+        $hashedToken = hash('sha256', $token);
         Database::update(
             "UPDATE patient_accounts SET remember_token = ?, updated_at = NOW() WHERE id = ?",
-            [$token, $accountId]
+            [$hashedToken, $accountId]
         );
     }
 

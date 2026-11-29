@@ -7,6 +7,14 @@ const { getPool } = require('../config/database');
 const { authenticate, authorize, getJwtSecret } = require('../middleware/auth');
 const { issueCsrfToken, verifyCsrfToken } = require('../middleware/csrf');
 const {
+  clearRememberCookie,
+  createRememberToken,
+  hashRememberToken,
+  rememberCookieName,
+  rememberCookieOptions,
+  verifyRememberToken,
+} = require('../services/portalRemember');
+const {
   createResetUrl,
   isPasswordResetConfigured,
   sendPasswordResetEmail,
@@ -52,10 +60,7 @@ router.post('/register', registrationLimiter, register);
 router.post('/login', loginLimiter, login);
 router.post('/forgot-password', resetLimiter, forgotPortalPassword);
 router.post('/reset-password', resetLimiter, resetPortalPassword);
-router.post('/logout', (req, res) => {
-  clearPortalCookie(res);
-  res.status(204).end();
-});
+router.post('/logout', logout);
 
 router.get('/me', authenticatePortal, (req, res) => {
   res.json({ account: publicAccount(req.portalAccount) });
@@ -176,6 +181,10 @@ async function register(req, res, next) {
 async function login(req, res, next) {
   const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body.password === 'string' ? req.body.password : '';
+  if (req.body.remember !== undefined && typeof req.body.remember !== 'boolean') {
+    return res.status(400).json({ error: 'Remember me must be a boolean value' });
+  }
+  const remember = req.body.remember === true;
   if (!isEmail(email) || !password) {
     return res.status(400).json({ error: 'A valid email and password are required' });
   }
@@ -232,6 +241,9 @@ async function login(req, res, next) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
+    const rememberToken = remember
+      ? createRememberToken(account.id, getJwtSecret(), portalIssuer, portalAudience)
+      : null;
     await connection.execute(
       `UPDATE patient_accounts
        SET last_login_at = NOW(), last_login_ip = ?, login_attempts = 0,
@@ -239,14 +251,19 @@ async function login(req, res, next) {
        WHERE id = ?`,
       [req.ip, account.id],
     );
+    if (rememberToken) {
+      await connection.execute(
+        'UPDATE patient_accounts SET remember_token = ?, updated_at = NOW() WHERE id = ?',
+        [hashRememberToken(rememberToken), account.id],
+      );
+    }
     await connection.commit();
 
-    const token = jwt.sign(
-      { sub: String(account.id), typ: 'patient_portal' },
-      getJwtSecret(),
-      { expiresIn: '12h', issuer: portalIssuer, audience: portalAudience },
-    );
+    const token = createPortalSessionToken(account.id);
     res.cookie(portalCookieName, token, portalCookieOptions());
+    if (rememberToken) {
+      res.cookie(rememberCookieName, rememberToken, rememberCookieOptions());
+    }
     return res.json({
       account: publicAccount(account),
       csrfToken: req.cookies && req.cookies.clinic_csrf,
@@ -318,7 +335,7 @@ async function resetPortalPassword(req, res, next) {
     const passwordHash = await bcrypt.hash(password, 12);
     const [result] = await getPool().execute(
       `UPDATE patient_accounts
-       SET password = ?, reset_token = NULL, reset_token_expires_at = NULL, updated_at = NOW()
+       SET password = ?, remember_token = NULL, reset_token = NULL, reset_token_expires_at = NULL, updated_at = NOW()
        WHERE reset_token = ? AND reset_token_expires_at > NOW() AND status = 'active'`,
       [passwordHash, tokenHash],
     );
@@ -345,15 +362,72 @@ async function clearPortalResetToken(accountId, tokenHash, mailError) {
 
 async function authenticatePortal(req, res, next) {
   const token = req.cookies && req.cookies[portalCookieName];
-  if (!token) {
-    return res.status(401).json({ error: 'Patient portal authentication required' });
-  }
+  let claims = null;
   try {
-    const claims = jwt.verify(token, getJwtSecret(), { issuer: portalIssuer, audience: portalAudience });
-    if (claims.typ !== 'patient_portal' || !/^\d+$/.test(String(claims.sub))) {
+    if (token) {
+      claims = jwt.verify(token, getJwtSecret(), { issuer: portalIssuer, audience: portalAudience });
+    }
+  } catch (error) {
+    if (error.name !== 'JsonWebTokenError' && error.name !== 'TokenExpiredError' && error.name !== 'NotBeforeError') {
+      return next(error);
+    }
+    clearPortalCookie(res);
+  }
+
+  try {
+    if (claims && claims.typ === 'patient_portal' && /^\d+$/.test(String(claims.sub))) {
+      const [rows] = await getPool().execute(
+        `SELECT pa.id, pa.patient_id, pa.email, pa.status AS account_status,
+                p.name, p.phone, p.photo, p.gender, p.date_of_birth, p.blood_group,
+                p.patient_id AS patient_code, p.address, p.city, p.province, p.nationality,
+                p.allergies, p.chronic_diseases, p.emergency_contact_name,
+                p.emergency_contact_phone, p.emergency_contact_relation,
+                p.insurance_provider, p.insurance_number
+         FROM patient_accounts pa
+         JOIN patients p ON p.id = pa.patient_id
+         WHERE pa.id = ? AND pa.status = 'active'
+           AND p.status = 'active' AND p.deleted_at IS NULL
+         LIMIT 1`,
+        [claims.sub],
+      );
+      if (rows[0]) {
+        req.portalAccount = rows[0];
+        return next();
+      }
+
+      await getPool().execute(
+        'UPDATE patient_accounts SET remember_token = NULL WHERE id = ?',
+        [claims.sub],
+      );
       clearPortalCookie(res);
+      clearRememberCookie(res);
+      return res.status(401).json({ error: 'Patient portal account is unavailable' });
+    }
+
+    if (claims) clearPortalCookie(res);
+    const rememberToken = req.cookies && req.cookies[rememberCookieName];
+    if (!rememberToken) {
       return res.status(401).json({ error: 'Patient portal authentication required' });
     }
+
+    let rememberClaims;
+    try {
+      rememberClaims = verifyRememberToken(rememberToken, getJwtSecret(), portalIssuer, portalAudience);
+      if (rememberClaims.typ !== 'patient_portal_remember'
+          || !/^\d+$/.test(String(rememberClaims.sub))) {
+        clearRememberCookie(res);
+        return res.status(401).json({ error: 'Patient portal authentication required' });
+      }
+    } catch (error) {
+      if (error.name !== 'JsonWebTokenError' && error.name !== 'TokenExpiredError' && error.name !== 'NotBeforeError') {
+        return next(error);
+      }
+      if (!/^[a-f0-9]{64}$/.test(rememberToken)) {
+        clearRememberCookie(res);
+        return res.status(401).json({ error: 'Patient portal authentication required' });
+      }
+    }
+
     const [rows] = await getPool().execute(
       `SELECT pa.id, pa.patient_id, pa.email, pa.status AS account_status,
               p.name, p.phone, p.photo, p.gender, p.date_of_birth, p.blood_group,
@@ -363,22 +437,72 @@ async function authenticatePortal(req, res, next) {
               p.insurance_provider, p.insurance_number
        FROM patient_accounts pa
        JOIN patients p ON p.id = pa.patient_id
-       WHERE pa.id = ? AND pa.status = 'active'
+       WHERE pa.remember_token IN (?, ?) AND pa.status = 'active'
          AND p.status = 'active' AND p.deleted_at IS NULL
        LIMIT 1`,
-      [claims.sub],
+      [hashRememberToken(rememberToken), rememberToken],
     );
-    if (!rows[0]) {
+    if (!rows[0] || (rememberClaims && rememberClaims.sub !== String(rows[0].id))) {
+      await getPool().execute(
+        'UPDATE patient_accounts SET remember_token = NULL WHERE remember_token IN (?, ?)',
+        [hashRememberToken(rememberToken), rememberToken],
+      );
       clearPortalCookie(res);
-      return res.status(401).json({ error: 'Patient portal account is unavailable' });
+      clearRememberCookie(res);
+      return res.status(401).json({ error: 'Patient portal authentication required' });
     }
+
+    await getPool().execute(
+      'UPDATE patient_accounts SET last_login_at = NOW(), last_login_ip = ?, updated_at = NOW() WHERE id = ?',
+      [req.ip, rows[0].id],
+    );
+    res.cookie(portalCookieName, createPortalSessionToken(rows[0].id), portalCookieOptions());
     req.portalAccount = rows[0];
     return next();
   } catch (error) {
-    if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError' || error.name === 'NotBeforeError') {
-      clearPortalCookie(res);
-      return res.status(401).json({ error: 'Patient portal authentication required' });
+    return next(error);
+  }
+}
+
+async function logout(req, res, next) {
+  try {
+    const token = req.cookies && req.cookies[portalCookieName];
+    const rememberToken = req.cookies && req.cookies[rememberCookieName];
+    let accountId = null;
+
+    if (token) {
+      try {
+        const claims = jwt.verify(token, getJwtSecret(), { issuer: portalIssuer, audience: portalAudience });
+        if (claims.typ === 'patient_portal' && /^\d+$/.test(String(claims.sub))) {
+          accountId = claims.sub;
+        }
+      } catch (error) {
+        if (error.name !== 'JsonWebTokenError' && error.name !== 'TokenExpiredError' && error.name !== 'NotBeforeError') {
+          throw error;
+        }
+      }
     }
+
+    if (accountId && rememberToken) {
+      await getPool().execute(
+        'UPDATE patient_accounts SET remember_token = NULL WHERE id = ? OR remember_token IN (?, ?)',
+        [accountId, hashRememberToken(rememberToken), rememberToken],
+      );
+    } else if (accountId) {
+      await getPool().execute('UPDATE patient_accounts SET remember_token = NULL WHERE id = ?', [accountId]);
+    } else if (rememberToken) {
+      await getPool().execute(
+        'UPDATE patient_accounts SET remember_token = NULL WHERE remember_token IN (?, ?)',
+        [hashRememberToken(rememberToken), rememberToken],
+      );
+    }
+
+    clearPortalCookie(res);
+    clearRememberCookie(res);
+    return res.status(204).end();
+  } catch (error) {
+    clearPortalCookie(res);
+    clearRememberCookie(res);
     return next(error);
   }
 }
@@ -513,7 +637,7 @@ async function changePassword(req, res, next) {
     const passwordHash = await bcrypt.hash(newPassword, 12);
     await connection.execute(
       `UPDATE patient_accounts
-       SET password = ?, reset_token = NULL, reset_token_expires_at = NULL, updated_at = NOW()
+       SET password = ?, remember_token = NULL, reset_token = NULL, reset_token_expires_at = NULL, updated_at = NOW()
        WHERE id = ?`,
       [passwordHash, req.portalAccount.id],
     );
@@ -1431,6 +1555,14 @@ function publicAccount(account) {
     insurance_provider: insuranceProvider,
     insurance_number: insuranceNumber,
   };
+}
+
+function createPortalSessionToken(accountId) {
+  return jwt.sign(
+    { sub: String(accountId), typ: 'patient_portal' },
+    getJwtSecret(),
+    { expiresIn: '12h', issuer: portalIssuer, audience: portalAudience },
+  );
 }
 
 function portalCookieOptions() {
