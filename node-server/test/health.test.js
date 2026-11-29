@@ -59,7 +59,7 @@ test('mutating API requests without a CSRF token are rejected', async () => {
 });
 
 test('clinic data routes require authentication', async () => {
-  for (const path of ['/patients', '/doctors/available-users']) {
+  for (const path of ['/patients', '/doctors/available-users', '/pharmacy/dispense/medicines']) {
     const response = await fetch(`${baseUrl}/api${path}`);
 
     assert.equal(response.status, 401);

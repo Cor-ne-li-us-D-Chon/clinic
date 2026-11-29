@@ -1731,6 +1731,7 @@ function StockAdjustmentForm({ medicine, onClose, onSubmit }) {
 function DispensePage({ onMessage }) {
   const [medicines, setMedicines] = useState([]);
   const [patientId, setPatientId] = useState('');
+  const [patientSearchKey, setPatientSearchKey] = useState(0);
   const [items, setItems] = useState([{ medicine_id: '', quantity: '1' }]);
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(true);
@@ -1739,10 +1740,8 @@ function DispensePage({ onMessage }) {
 
   useEffect(() => {
     let active = true;
-    apiRequest('/pharmacy/medicines?per_page=100&status=active').then((medicineResult) => {
-      if (active) {
-        setMedicines((medicineResult.data || []).filter((medicine) => Number(medicine.quantity_in_stock) > 0));
-      }
+    apiRequest('/pharmacy/dispense/medicines').then((availableMedicines) => {
+      if (active) setMedicines(availableMedicines);
     }).catch((error) => { if (active) onMessage(error.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -1764,6 +1763,7 @@ function DispensePage({ onMessage }) {
       });
       setItems([{ medicine_id: '', quantity: '1' }]);
       setPatientId('');
+      setPatientSearchKey((current) => current + 1);
       setNotes('');
       onMessage('Medicines dispensed successfully.');
     } catch (error) {
@@ -1776,10 +1776,10 @@ function DispensePage({ onMessage }) {
   return (
     <section className="content-section">
       <div className="page-heading"><div><p className="eyebrow">PHARMACY</p><h1>Dispense medicine</h1><p>Record an issue against a patient and update inventory.</p></div></div>
-      {loading ? <p>Loading available patients and medicines…</p> : <form className="table-card form-stack dispense-form" onSubmit={submit}>
-        <div className="form-field"><span>Patient</span><PatientSearchField initialRecord={null} onError={setError} onSelect={setPatientId} /></div>
+      {loading ? <p>Loading available medicines…</p> : <form className="table-card form-stack dispense-form" onSubmit={submit}>
+        <div className="form-field"><span>Patient</span><PatientSearchField initialRecord={null} key={patientSearchKey} onError={setError} onSelect={setPatientId} /></div>
         {items.map((item, index) => <div className="dispense-line" key={index}>
-          <label>Medicine<select required value={item.medicine_id} onChange={(event) => updateItem(index, 'medicine_id', event.target.value)}><option value="">Select medicine…</option>{medicines.map((medicine) => <option key={medicine.id} value={medicine.id}>{medicine.name} ({medicine.quantity_in_stock} {medicine.unit})</option>)}</select></label>
+          <label>Medicine<select required value={item.medicine_id} onChange={(event) => updateItem(index, 'medicine_id', event.target.value)}><option value="">Select medicine…</option>{medicines.map((medicine) => <option key={medicine.id} value={medicine.id}>{medicine.name}{medicine.strength ? ` · ${medicine.strength}` : ''} ({medicine.quantity_in_stock} {medicine.unit})</option>)}</select></label>
           <label>Quantity<input required min="1" max={medicines.find((medicine) => String(medicine.id) === item.medicine_id)?.quantity_in_stock || undefined} type="number" value={item.quantity} onChange={(event) => updateItem(index, 'quantity', event.target.value)} /></label>
           {items.length > 1 && <button className="page-button" onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))} type="button">Remove</button>}
         </div>)}

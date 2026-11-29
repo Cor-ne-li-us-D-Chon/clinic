@@ -430,6 +430,20 @@ router.get('/medicines/:id/movement-history', async (req, res, next) => {
   }
 });
 
+router.get('/dispense/medicines', async (req, res, next) => {
+  try {
+    const [rows] = await getPool().execute(
+      `SELECT id, name, generic_name, strength, unit, quantity_in_stock, price_per_unit
+       FROM medicines
+       WHERE status = 'active' AND quantity_in_stock > 0 AND deleted_at IS NULL
+       ORDER BY name`,
+    );
+    return res.json(rows);
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.post('/dispense', async (req, res, next) => {
   const body = req.body;
   if (!body || !isPositiveInt(body.patient_id)) {
