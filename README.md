@@ -58,9 +58,11 @@ including clinic records or default user accounts.
 ## Deploy the API to Render
 
 Create a Web Service for this repository. `render.yaml` configures the service
-with `node-server/` as its root directory. Set the database variables and a
-random `JWT_SECRET` of at least 32 characters in the Render dashboard.
-`CORS_ORIGINS` must contain the deployed Vercel origin.
+with `node-server/` as its root directory and installs dependencies with
+`npm ci`. Set the database variables and a random `JWT_SECRET` of at least 32
+characters in the Render dashboard. Set both `CORS_ORIGINS` and `FRONTEND_URL`
+to the deployed Vercel origin. The SMTP variables are optional unless password
+recovery email is required.
 
 The current schema is MySQL. Render's service configuration does not provision
 a MySQL database, so supply a reachable MySQL instance and its connection
