@@ -1827,6 +1827,129 @@ tbody tr:last-child td {
   background: #fafbfd;
 }
 
+.portal-booking-steps {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portal-booking-step {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: #78849a;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.portal-booking-step:not(:last-child)::after {
+  height: 2px;
+  flex: 1;
+  margin: 0 6px;
+  background: #dfe4ed;
+  content: "";
+}
+
+.portal-booking-step > span {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border: 1px solid #dfe4ed;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 0.8rem;
+}
+
+.portal-booking-step--active {
+  color: #177d70;
+}
+
+.portal-booking-step--active > span {
+  border-color: #177d70;
+  background: #e6f4f1;
+}
+
+.portal-booking-step--done {
+  color: #177d70;
+}
+
+.portal-booking-step--done > span {
+  border-color: #177d70;
+  background: #177d70;
+  color: #fff;
+}
+
+.portal-booking-step--done:not(:last-child)::after {
+  background: #177d70;
+}
+
+.portal-booking-panel {
+  max-width: 980px;
+}
+
+.portal-booking-panel h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.portal-booking-panel .booking-doctor-summary button {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.booking-summary-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.booking-summary-list dt {
+  color: #647087;
+  font-size: 0.76rem;
+}
+
+.booking-summary-list dd {
+  margin: 3px 0 0;
+  font-weight: 650;
+}
+
+.field-optional {
+  color: #778198;
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+@media (max-width: 600px) {
+  .portal-booking-step {
+    flex-direction: column;
+    gap: 5px;
+    text-align: center;
+  }
+
+  .portal-booking-step:not(:last-child)::after {
+    display: none;
+  }
+
+  .portal-booking-panel .booking-doctor-summary {
+    flex-wrap: wrap;
+  }
+
+  .portal-booking-panel .booking-doctor-summary button {
+    margin-left: 0;
+  }
+
+  .portal-booking-panel .form-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
 .booking-guidance h3,
 .booking-guidance p {
   margin: 0;

@@ -20,6 +20,7 @@ export default function PatientPortal() {
   const [slots, setSlots] = useState([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [booking, setBooking] = useState({ doctor_id: '', appointment_date: '', appointment_time: '', type: 'consultation', reason: '' });
+  const [bookingStep, setBookingStep] = useState(1);
   const [profile, setProfile] = useState(null);
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
@@ -162,6 +163,10 @@ export default function PatientPortal() {
   }, [account, page, departmentId]);
 
   useEffect(() => {
+    if (page === 'book') setBookingStep(booking.doctor_id ? 2 : 1);
+  }, [page, booking.doctor_id]);
+
+  useEffect(() => {
     if (!account || page !== 'book' || !booking.doctor_id) {
       setScheduleInfo(null);
       setScheduleLoading(false);
@@ -241,6 +246,7 @@ export default function PatientPortal() {
       await apiRequest('/portal/appointments', { method: 'POST', body: booking });
       setMessage('Appointment request submitted.');
       setBooking({ doctor_id: '', appointment_date: '', appointment_time: '', type: 'consultation', reason: '' });
+      setBookingStep(1);
       setSelectedAppointment(null);
       setAppointmentStatus('');
       setAppointmentPage(1);
@@ -574,28 +580,58 @@ export default function PatientPortal() {
               </div>
               <PortalAppointmentList appointments={data.appointments || []} loading={appointmentsLoading} pagination={data.appointmentPagination} status={appointmentStatus} onPageChange={setAppointmentPage} onCancel={requestCancellation} onView={viewAppointment} onBook={() => setPage('book')} busy={busy} />
             </>)}
-          {page === 'book' && <form className="table-card form-stack portal-form" onSubmit={bookAppointment}>
-            <label>Department<select disabled={doctorsLoading} value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setBooking((current) => ({ ...current, doctor_id: '', appointment_date: '', appointment_time: '' })); setMessage(''); }}><option value="">All departments</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name} ({department.doctor_count})</option>)}</select></label>
-            <label>Doctor<select disabled={doctorsLoading} required value={booking.doctor_id} onChange={(event) => setBooking((current) => ({ ...current, doctor_id: event.target.value, appointment_date: '', appointment_time: '' }))}><option value="">{doctorsLoading ? 'Loading doctors…' : 'Select doctor…'}</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name} · {doctor.specialization || 'General'}</option>)}</select></label>
-            {selectedDoctor && <div className="booking-guidance">
-              <div className="booking-doctor-summary">
-                {photoUrl(selectedDoctor.photo) && <img alt="" src={photoUrl(selectedDoctor.photo)} />}
-                <div><strong>{selectedDoctor.name}</strong><span>{selectedDoctor.specialization || 'General'} · {selectedDoctor.department_name || 'Clinic'}</span><span>Consultation fee: {selectedDoctor.consultation_fee}</span></div>
-              </div>
-              <h3>Weekly schedule</h3>
-              {scheduleLoading
-                ? <p>Loading schedule…</p>
-                : scheduleInfo?.schedule?.length
-                  ? <div className="booking-schedule-list">{scheduleInfo.schedule.map((item) => <div key={item.day_of_week}><strong>{item.day_name}</strong><span>{item.start_time}–{item.end_time}</span><small>{item.slot_minutes}-minute slots</small></div>)}</div>
-                  : <p>No weekly schedule is configured for this doctor.</p>}
-              {scheduleInfo?.availability?.length > 0 && <><h3>Next available dates</h3><div className="booking-date-list">{scheduleInfo.availability.map((item) => <button className="page-button" disabled={item.full || scheduleLoading} key={item.date} onClick={() => setBooking((current) => ({ ...current, appointment_date: item.date, appointment_time: '' }))} type="button">{item.date} · {item.available} slots</button>)}</div></>}
+          {page === 'book' && <>
+            <ol aria-label="Appointment booking steps" className="portal-booking-steps">
+              {['Choose Doctor', 'Pick Date & Time', 'Confirm'].map((label, index) => {
+                const step = index + 1;
+                return <li aria-current={bookingStep === step ? 'step' : undefined} className={bookingStep === step ? 'portal-booking-step portal-booking-step--active' : bookingStep > step ? 'portal-booking-step portal-booking-step--done' : 'portal-booking-step'} key={label}>
+                  <span>{bookingStep > step ? '✓' : step}</span>{label}
+                </li>;
+              })}
+            </ol>
+            {bookingStep === 1 && <div className="table-card form-stack portal-form portal-booking-panel">
+              <h2>Step 1 — Choose a department and doctor</h2>
+              <label>Department<select disabled={doctorsLoading} value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setBooking((current) => ({ ...current, doctor_id: '', appointment_date: '', appointment_time: '' })); setBookingStep(1); setMessage(''); }}><option value="">All departments</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name} ({department.doctor_count})</option>)}</select></label>
+              <label>Doctor<select disabled={doctorsLoading} required value={booking.doctor_id} onChange={(event) => { const doctorId = event.target.value; setBooking((current) => ({ ...current, doctor_id: doctorId, appointment_date: '', appointment_time: '' })); setBookingStep(doctorId ? 2 : 1); }}><option value="">{doctorsLoading ? 'Loading doctors…' : 'Select doctor…'}</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name} · {doctor.specialization || 'General'}</option>)}</select></label>
+              {!doctorsLoading && departmentId && !doctors.length && <p className="empty-state">No active doctors are available in this department.</p>}
+              <div className="form-actions"><button className="secondary-button" onClick={() => setPage('appointments')} type="button">Cancel</button></div>
             </div>}
-            <label>Date<input disabled={!booking.doctor_id} max={maximumBookingDate} min={minimumBookingDate} required type="date" value={booking.appointment_date} onChange={(event) => setBooking((current) => ({ ...current, appointment_date: event.target.value, appointment_time: '' }))} /></label>
-            <label>Available time<select disabled={slotsLoading || !booking.appointment_date} required value={booking.appointment_time} onChange={(event) => setBooking((current) => ({ ...current, appointment_time: event.target.value }))}><option value="">{slotsLoading ? 'Loading available times…' : booking.appointment_date ? 'Select time…' : 'Choose a date first…'}</option>{slots.filter((slot) => slot.available).map((slot) => <option key={slot.time} value={slot.time}>{slot.label}</option>)}</select></label>
-            <label>Appointment type<select value={booking.type} onChange={(event) => setBooking({ ...booking, type: event.target.value })}>{['consultation', 'follow_up', 'emergency', 'routine_checkup', 'specialist'].map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
-            <label>Reason<textarea maxLength={5000} value={booking.reason} onChange={(event) => setBooking({ ...booking, reason: event.target.value })} /></label>
-            <button className="primary-button" disabled={busy || doctorsLoading || scheduleLoading || slotsLoading} type="submit">Request appointment</button>
-          </form>}
+            {bookingStep === 2 && <section className="table-card form-stack portal-form portal-booking-panel">
+              <div className="booking-guidance">
+                <div className="booking-doctor-summary">
+                  {photoUrl(selectedDoctor?.photo) && <img alt="" src={photoUrl(selectedDoctor.photo)} />}
+                  <div><strong>Dr. {selectedDoctor?.name || 'Selected doctor'}</strong><span>{selectedDoctor?.specialization || 'General'} · {selectedDoctor?.department_name || 'Clinic'}</span><span>Consultation fee: {selectedDoctor?.consultation_fee || '—'}</span></div>
+                  <button className="secondary-button" onClick={() => { setBooking((current) => ({ ...current, doctor_id: '', appointment_date: '', appointment_time: '' })); setBookingStep(1); }} type="button">Change doctor</button>
+                </div>
+                <h3>Doctor’s weekly schedule</h3>
+                {scheduleLoading
+                  ? <p>Loading schedule…</p>
+                  : scheduleInfo?.schedule?.length
+                    ? <div className="booking-schedule-list">{scheduleInfo.schedule.map((item) => <div key={item.day_of_week}><strong>{item.day_name}</strong><span>{item.start_time}–{item.end_time}</span><small>{item.slot_minutes}-minute slots</small></div>)}</div>
+                    : <p>No weekly schedule is configured. You can still select a date manually.</p>}
+                {scheduleInfo?.availability?.length > 0 && <><h3>Next available dates</h3><div className="booking-date-list">{scheduleInfo.availability.map((item) => <button className="page-button" disabled={item.full || scheduleLoading} key={item.date} onClick={() => setBooking((current) => ({ ...current, appointment_date: item.date, appointment_time: '' }))} type="button">{item.date} · {item.available} slots</button>)}</div></>}
+              </div>
+              <label>Appointment date<input disabled={!booking.doctor_id} max={maximumBookingDate} min={minimumBookingDate} required type="date" value={booking.appointment_date} onChange={(event) => setBooking((current) => ({ ...current, appointment_date: event.target.value, appointment_time: '' }))} /></label>
+              <label>Available time<select disabled={slotsLoading || !booking.appointment_date} required value={booking.appointment_time} onChange={(event) => { const time = event.target.value; setBooking((current) => ({ ...current, appointment_time: time })); if (time) setBookingStep(3); }}><option value="">{slotsLoading ? 'Loading available times…' : booking.appointment_date ? 'Select time…' : 'Choose a date first…'}</option>{slots.filter((slot) => slot.available).map((slot) => <option key={slot.time} value={slot.time}>{slot.label}</option>)}</select></label>
+              {booking.appointment_date && !slotsLoading && !slots.some((slot) => slot.available) && <p className="empty-state">No appointment slots are available on this date. Please choose another date.</p>}
+              <div className="form-actions"><button className="secondary-button" onClick={() => setBookingStep(1)} type="button">Back to doctor selection</button><button className="secondary-button" onClick={() => setPage('appointments')} type="button">Cancel</button></div>
+            </section>}
+            {bookingStep === 3 && <form className="table-card form-stack portal-form portal-booking-panel" onSubmit={bookAppointment}>
+              <h2>Step 3 — Confirm your booking</h2>
+              <section className="booking-guidance">
+                <h3>Booking summary</h3>
+                <dl className="booking-summary-list">
+                  <div><dt>Doctor</dt><dd>Dr. {selectedDoctor?.name || '—'}</dd></div>
+                  <div><dt>Department</dt><dd>{selectedDoctor?.department_name || '—'}</dd></div>
+                  <div><dt>Date</dt><dd>{formatPortalDate(booking.appointment_date)}</dd></div>
+                  <div><dt>Time</dt><dd>{formatPortalTime(booking.appointment_time)}</dd></div>
+                </dl>
+              </section>
+              <label>Appointment type<select value={booking.type} onChange={(event) => setBooking((current) => ({ ...current, type: event.target.value }))}>{['consultation', 'follow_up', 'routine_checkup', 'specialist', 'emergency'].map((type) => <option key={type} value={type}>{formatPortalLabel(type)}</option>)}</select></label>
+              <label>Reason for visit <span className="field-optional">(optional)</span><textarea maxLength={5000} placeholder="Briefly describe your symptoms or the reason for your visit…" value={booking.reason} onChange={(event) => setBooking((current) => ({ ...current, reason: event.target.value }))} /></label>
+              <div className="form-actions"><button className="primary-button" disabled={busy || doctorsLoading || scheduleLoading || slotsLoading} type="submit">Confirm booking</button><button className="secondary-button" onClick={() => setBookingStep(2)} type="button">Back to date and time</button><button className="secondary-button" onClick={() => setPage('appointments')} type="button">Cancel</button></div>
+            </form>}
+          </>}
           {page === 'records' && (selectedRecord
             ? <div className="table-card portal-form">
               <div className="form-actions"><button className="secondary-button" onClick={() => setSelectedRecord(null)} type="button">Back to records</button><button className="secondary-button" onClick={() => window.print()} type="button">Print record</button></div>
