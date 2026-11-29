@@ -896,6 +896,8 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   const [appliedBillingFilters, setAppliedBillingFilters] = useState(billingFilters);
   const [medicineFilters, setMedicineFilters] = useState({ category_id: '', status: '' });
   const [appliedMedicineFilters, setAppliedMedicineFilters] = useState(medicineFilters);
+  const [userFilters, setUserFilters] = useState({ role_id: '', status: '' });
+  const [appliedUserFilters, setAppliedUserFilters] = useState(userFilters);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(Boolean(initialFormValues));
   const [editingRecord, setEditingRecord] = useState(null);
@@ -907,6 +909,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   const [detailResource, setDetailResource] = useState(null);
   const [doctorDepartments, setDoctorDepartments] = useState([]);
   const [medicineCategories, setMedicineCategories] = useState([]);
+  const [userRoles, setUserRoles] = useState([]);
 
   async function load() {
     setLoading(true);
@@ -932,6 +935,10 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         Object.entries(appliedMedicineFilters).forEach(([field, value]) => {
           if (value) params.set(field, value);
         });
+      } else if (kind === 'users') {
+        Object.entries(appliedUserFilters).forEach(([field, value]) => {
+          if (value) params.set(field, value);
+        });
       }
       const result = await apiRequest(`${resource.endpoint}?${params}`);
       setData(Array.isArray(result)
@@ -944,7 +951,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
     }
   }
 
-  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters, appliedPatientFilters, appliedDoctorFilters, appliedBillingFilters, appliedMedicineFilters]);
+  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters, appliedPatientFilters, appliedDoctorFilters, appliedBillingFilters, appliedMedicineFilters, appliedUserFilters]);
 
   useEffect(() => {
     if (kind !== 'appointments' || user.role === 'doctor') return undefined;
@@ -969,6 +976,15 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
     let active = true;
     apiRequest('/pharmacy/categories')
       .then((categories) => { if (active) setMedicineCategories(categories); })
+      .catch((error) => { if (active) onMessage(error.message); });
+    return () => { active = false; };
+  }, [kind, onMessage]);
+
+  useEffect(() => {
+    if (kind !== 'users') return undefined;
+    let active = true;
+    apiRequest('/users/roles')
+      .then((roles) => { if (active) setUserRoles(roles); })
       .catch((error) => { if (active) onMessage(error.message); });
     return () => { active = false; };
   }, [kind, onMessage]);
@@ -1051,6 +1067,9 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         await apiRequest(`/notifications/${record.id}/read`, { method: 'POST', body: {} });
       } else if (kind === 'portalAccounts') {
         await apiRequest(`${resource.endpoint}/${record.id}/${action}`, { method: 'POST', body: {} });
+      } else if (kind === 'users' && action === 'toggle') {
+        await apiRequest(`/users/${record.id}/toggle`, { method: 'POST', body: {} });
+        onMessage(`User status changed to ${record.status === 'active' ? 'inactive' : 'active'}.`);
       }
       await load();
     } catch (error) {
@@ -1101,6 +1120,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
           if (kind === 'doctors') setAppliedDoctorFilters({ ...doctorFilters });
           if (kind === 'billing') setAppliedBillingFilters({ ...billingFilters });
           if (kind === 'pharmacy') setAppliedMedicineFilters({ ...medicineFilters });
+          if (kind === 'users') setAppliedUserFilters({ ...userFilters });
         }}>
           <label className="search-field"><span aria-hidden="true">⌕</span><input aria-label={`Search ${heading.toLowerCase()}`} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${heading.toLowerCase()}…`} value={search} /></label>
           {kind === 'appointments' && <>
@@ -1157,12 +1177,29 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
               {['active', 'inactive', 'discontinued'].map((status) => <option key={status} value={status}>{status}</option>)}
             </select></label>
           </>}
-          <button className="secondary-button" type="submit">{['appointments', 'patients', 'doctors', 'billing', 'pharmacy'].includes(kind) ? 'Filter' : 'Search'}</button>
+          {kind === 'users' && <>
+            <label>Role<select name="role_id" onChange={(event) => setUserFilters((current) => ({ ...current, role_id: event.target.value }))} value={userFilters.role_id}>
+              <option value="">All roles</option>
+              {userRoles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
+            </select></label>
+            <label>Status<select name="status" onChange={(event) => setUserFilters((current) => ({ ...current, status: event.target.value }))} value={userFilters.status}>
+              <option value="">All statuses</option>
+              {['active', 'inactive'].map((status) => <option key={status} value={status}>{status}</option>)}
+            </select></label>
+          </>}
+          <button className="secondary-button" type="submit">{['appointments', 'patients', 'doctors', 'billing', 'pharmacy', 'users'].includes(kind) ? 'Filter' : 'Search'}</button>
           {kind === 'appointments' && <button className="page-button" onClick={() => {
             setSearch('');
             setQuery('');
             setAppointmentFilters({ status: '', doctor_id: '', date_from: '', date_to: '' });
             setAppliedAppointmentFilters({ status: '', doctor_id: '', date_from: '', date_to: '' });
+            setPage(1);
+          }} type="button">Clear</button>}
+          {kind === 'users' && <button className="page-button" onClick={() => {
+            setSearch('');
+            setQuery('');
+            setUserFilters({ role_id: '', status: '' });
+            setAppliedUserFilters({ role_id: '', status: '' });
             setPage(1);
           }} type="button">Clear</button>}
           {kind === 'pharmacy' && <button className="page-button" onClick={() => {
@@ -1222,6 +1259,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                           && <button className="page-button" onClick={() => setDetailResource({ kind, id: record.id })} type="button">Details</button>}
                         {kind === 'patients' && ['admin', 'receptionist'].includes(user.role) && <button className="page-button" onClick={() => setPatientCard(record)} type="button">Print card</button>}
                         {kind === 'notifications' && <button className="page-button" disabled={Boolean(record.is_read)} onClick={() => runAction(record, 'read')} type="button">{record.is_read ? 'Read' : 'Mark read'}</button>}
+                        {kind === 'users' && <button className="page-button" disabled={Number(record.id) === Number(user.id)} onClick={() => runAction(record, 'toggle')} type="button">{Number(record.id) === Number(user.id) ? 'Current account' : record.status === 'active' ? 'Deactivate' : 'Activate'}</button>}
                         {kind === 'pharmacy' && <button className="page-button" onClick={() => setStockMedicine(record)} type="button">Adjust stock</button>}
                         {kind === 'doctors' && <button className="page-button" onClick={() => setScheduleDoctor(record)} type="button">Schedule</button>}
                         {kind === 'billing' && <>
@@ -1240,7 +1278,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                           <button className="page-button" onClick={() => runAction(record, 'cancel')} type="button">Cancel</button>
                         </>}
                         {kind === 'portalAnnouncements' && <button className="page-button" onClick={() => { if (window.confirm('Delete this announcement?')) runAction(record, 'delete'); }} type="button">Delete</button>}
-                        {canDelete && <button className="page-button" onClick={() => { if (window.confirm(`Delete this ${resource.title.toLowerCase()} record?`)) runAction(record, 'delete'); }} type="button">Delete</button>}
+                        {canDelete && !(kind === 'users' && Number(record.id) === Number(user.id)) && <button className="page-button" onClick={() => { if (window.confirm(`Delete this ${resource.title.toLowerCase()} record?`)) runAction(record, 'delete'); }} type="button">Delete</button>}
                       </td>}
                     </tr>
                   ))
