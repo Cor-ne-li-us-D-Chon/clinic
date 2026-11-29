@@ -1168,7 +1168,7 @@ async function listPortalAccounts(req, res, next) {
     );
     const [counts] = await pool.execute(
       `SELECT COUNT(*) AS total,
-              COALESCE(SUM(pa.status = 'pending'), 0) AS pending_count
+              (SELECT COUNT(*) FROM patient_accounts WHERE status = 'pending') AS pending_count
        FROM patient_accounts pa JOIN patients p ON p.id = pa.patient_id
        WHERE ${where}`,
       values,

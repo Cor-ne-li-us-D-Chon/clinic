@@ -292,9 +292,11 @@ const resources = {
     columns: [
       ['patient_code', 'Patient ID'],
       ['patient_name', 'Patient'],
+      ['phone', 'Phone'],
       ['email', 'Email'],
       ['status', 'Status'],
       ['created_at', 'Registered'],
+      ['last_login_at', 'Last login'],
     ],
     actions: true,
     canDelete: true,
@@ -898,6 +900,8 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   const [appliedMedicineFilters, setAppliedMedicineFilters] = useState(medicineFilters);
   const [userFilters, setUserFilters] = useState({ role_id: '', status: '' });
   const [appliedUserFilters, setAppliedUserFilters] = useState(userFilters);
+  const [portalAccountStatus, setPortalAccountStatus] = useState('');
+  const [appliedPortalAccountStatus, setAppliedPortalAccountStatus] = useState('');
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(Boolean(initialFormValues));
   const [editingRecord, setEditingRecord] = useState(null);
@@ -939,6 +943,8 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         Object.entries(appliedUserFilters).forEach(([field, value]) => {
           if (value) params.set(field, value);
         });
+      } else if (kind === 'portalAccounts' && appliedPortalAccountStatus) {
+        params.set('status', appliedPortalAccountStatus);
       }
       const result = await apiRequest(`${resource.endpoint}?${params}`);
       setData(Array.isArray(result)
@@ -951,7 +957,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
     }
   }
 
-  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters, appliedPatientFilters, appliedDoctorFilters, appliedBillingFilters, appliedMedicineFilters, appliedUserFilters]);
+  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters, appliedPatientFilters, appliedDoctorFilters, appliedBillingFilters, appliedMedicineFilters, appliedUserFilters, appliedPortalAccountStatus]);
 
   useEffect(() => {
     if (kind !== 'appointments' || user.role === 'doctor') return undefined;
@@ -1103,7 +1109,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   return (
     <section className="content-section">
       <div className="page-heading">
-        <div><p className="eyebrow">CLINIC WORKSPACE</p><h1>{heading}</h1><p>{data.total} records</p></div>
+        <div><p className="eyebrow">CLINIC WORKSPACE</p><h1>{heading}</h1><p>{data.total} records{kind === 'portalAccounts' && data.pending_count > 0 ? ` · ${data.pending_count} pending` : ''}</p></div>
         <div className="page-heading-actions">
           {kind === 'notifications' && data.total > 0 && <button className="secondary-button" onClick={markAllNotificationsRead} type="button">Mark all read</button>}
           {canCreate && <button className="primary-button" onClick={() => setFormOpen(true)} type="button"><span aria-hidden="true">+</span> Add {kind === 'appointments' ? 'appointment' : kind === 'portalAnnouncements' ? 'announcement' : kind.slice(0, -1)}</button>}
@@ -1121,6 +1127,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
           if (kind === 'billing') setAppliedBillingFilters({ ...billingFilters });
           if (kind === 'pharmacy') setAppliedMedicineFilters({ ...medicineFilters });
           if (kind === 'users') setAppliedUserFilters({ ...userFilters });
+          if (kind === 'portalAccounts') setAppliedPortalAccountStatus(portalAccountStatus);
         }}>
           <label className="search-field"><span aria-hidden="true">⌕</span><input aria-label={`Search ${heading.toLowerCase()}`} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${heading.toLowerCase()}…`} value={search} /></label>
           {kind === 'appointments' && <>
@@ -1187,12 +1194,23 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
               {['active', 'inactive'].map((status) => <option key={status} value={status}>{status}</option>)}
             </select></label>
           </>}
-          <button className="secondary-button" type="submit">{['appointments', 'patients', 'doctors', 'billing', 'pharmacy', 'users'].includes(kind) ? 'Filter' : 'Search'}</button>
+          {kind === 'portalAccounts' && <label>Status<select name="status" onChange={(event) => setPortalAccountStatus(event.target.value)} value={portalAccountStatus}>
+            <option value="">All statuses</option>
+            {['pending', 'active', 'suspended'].map((status) => <option key={status} value={status}>{status}</option>)}
+          </select></label>}
+          <button className="secondary-button" type="submit">{['appointments', 'patients', 'doctors', 'billing', 'pharmacy', 'users', 'portalAccounts'].includes(kind) ? 'Filter' : 'Search'}</button>
           {kind === 'appointments' && <button className="page-button" onClick={() => {
             setSearch('');
             setQuery('');
             setAppointmentFilters({ status: '', doctor_id: '', date_from: '', date_to: '' });
             setAppliedAppointmentFilters({ status: '', doctor_id: '', date_from: '', date_to: '' });
+            setPage(1);
+          }} type="button">Clear</button>}
+          {kind === 'portalAccounts' && <button className="page-button" onClick={() => {
+            setSearch('');
+            setQuery('');
+            setPortalAccountStatus('');
+            setAppliedPortalAccountStatus('');
             setPage(1);
           }} type="button">Clear</button>}
           {kind === 'users' && <button className="page-button" onClick={() => {
@@ -1248,7 +1266,9 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                         <td key={field}>{field === 'status' || field === 'payment_status'
                           ? <span className={`badge badge--${record[field]}`}>{String(record[field] || '—').replace('_', ' ')}
                           </span>
-                          : field === 'is_read' ? (record[field] ? 'Yes' : 'No') : record[field] || '—'}</td>
+                          : field === 'is_read' ? (record[field] ? 'Yes' : 'No')
+                            : field === 'last_login_at' ? (record[field] ? new Date(record[field]).toLocaleString() : 'Never')
+                              : record[field] || '—'}</td>
                       ))}
                       {hasActions && <td>
                         {resource.editable
@@ -1267,7 +1287,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                           {Number(record.balance_due) > 0 && record.payment_status !== 'cancelled' && <button className="page-button" onClick={() => setPaymentInvoice(record)} type="button">Add payment</button>}
                         </>}
                         {kind === 'portalAccounts' && record.status === 'pending' && <button className="page-button" onClick={() => runAction(record, 'approve')} type="button">Approve account</button>}
-                        {kind === 'portalAccounts' && record.status === 'active' && <button className="page-button" onClick={() => runAction(record, 'suspend')} type="button">Suspend</button>}
+                        {kind === 'portalAccounts' && record.status === 'active' && <button className="page-button" onClick={() => { if (window.confirm(`Suspend portal access for ${record.patient_name}?`)) runAction(record, 'suspend'); }} type="button">Suspend</button>}
                         {kind === 'portalAccounts' && record.status === 'suspended' && <button className="page-button" onClick={() => runAction(record, 'activate')} type="button">Reactivate</button>}
                         {kind === 'appointments' && record.status === 'pending' && <>
                           <button className="page-button" onClick={() => runAction(record, 'approve')} type="button">Approve</button>
