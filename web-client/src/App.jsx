@@ -252,6 +252,7 @@ const resources = {
       ['invoice_no', 'Invoice'],
       ['patient_name', 'Patient'],
       ['total_amount', 'Total'],
+      ['amount_paid', 'Paid'],
       ['balance_due', 'Balance'],
       ['payment_status', 'Status'],
       ['created_at', 'Created'],
@@ -1365,7 +1366,10 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                         <td key={field}>{field === 'status' || field === 'payment_status'
                           ? <span className={`badge badge--${record[field]}`}>{String(record[field] || '—').replace('_', ' ')}
                           </span>
-                          : field === 'days_left' ? <span className={`badge badge--${Number(record[field]) <= 7 ? 'cancelled' : Number(record[field]) <= 30 ? 'pending' : 'active'}`}>{record[field]} days</span>
+                          : kind === 'billing' && field === 'patient_name' ? <>{record[field] || '—'}<small className="table-subtext">{record.patient_phone || ''}</small></>
+                            : kind === 'billing' && ['total_amount', 'amount_paid', 'balance_due'].includes(field) ? formatCurrency(record[field])
+                              : kind === 'billing' && field === 'created_at' ? String(record[field] || '').slice(0, 10) || '—'
+                                : field === 'days_left' ? <span className={`badge badge--${Number(record[field]) <= 7 ? 'cancelled' : Number(record[field]) <= 30 ? 'pending' : 'active'}`}>{record[field]} days</span>
                             : field === 'is_published' ? <span className={`badge badge--${Number(record[field]) === 1 ? 'active' : 'inactive'}`}>{Number(record[field]) === 1 ? 'Published' : 'Draft'}</span>
                             : field === 'is_read' ? (record[field] ? 'Yes' : 'No')
                               : field === 'last_login_at' ? (record[field] ? new Date(record[field]).toLocaleString() : 'Never')
