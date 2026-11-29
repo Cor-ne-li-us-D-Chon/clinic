@@ -1124,6 +1124,10 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
             patient_code: patient.patient_id,
           });
         }}
+        onBookDoctorAppointment={(doctor) => {
+          setDetailResource(null);
+          onNavigate('appointments', { doctor_id: doctor.id });
+        }}
         onOpenRelated={(kind, id) => {
           if (kind === 'billing') {
             setDetailResource(null);
@@ -1225,6 +1229,7 @@ function ResourceDetails({
   id,
   onClose,
   onBookAppointment,
+  onBookDoctorAppointment,
   onOpenRelated,
   onCreateRecord,
   onCreateInvoice,
@@ -1319,6 +1324,9 @@ function ResourceDetails({
             {photoUrl(person.photo) && <img alt="" src={photoUrl(person.photo)} />}
             <div><h3>{person.name}</h3><p>{person.doctor_id} · {person.specialization}</p></div>
             <span className={`badge badge--${person.status}`}>{person.status}</span>
+          </div>
+          <div className="form-actions">
+            <button className="primary-button" onClick={() => onBookDoctorAppointment(person)} type="button">Book appointment</button>
           </div>
           <DetailSection title="Professional details" entries={[
             ['Department', person.department_name], ['Email', person.email], ['Phone', person.phone],
