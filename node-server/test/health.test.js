@@ -84,6 +84,10 @@ test('patient portal routes are mounted and require a portal session', async () 
   const profileResponse = await fetch(`${baseUrl}/api/portal/me`);
   assert.equal(profileResponse.status, 401);
   assert.deepEqual(await profileResponse.json(), { error: 'Patient portal authentication required' });
+
+  const scheduleResponse = await fetch(`${baseUrl}/api/portal/appointments/schedule-info?doctor_id=1`);
+  assert.equal(scheduleResponse.status, 401);
+  assert.deepEqual(await scheduleResponse.json(), { error: 'Patient portal authentication required' });
 });
 
 test('staff and patient password reset routes reject malformed tokens without database access', async () => {

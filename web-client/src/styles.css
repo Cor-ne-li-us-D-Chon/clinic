@@ -1345,6 +1345,70 @@ tbody tr:last-child td {
   padding: 22px;
 }
 
+.booking-guidance {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #e6eaf1;
+  border-radius: 12px;
+  background: #fafbfd;
+}
+
+.booking-guidance h3,
+.booking-guidance p {
+  margin: 0;
+}
+
+.booking-guidance h3 {
+  font-size: 0.94rem;
+}
+
+.booking-doctor-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.booking-doctor-summary img {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.booking-doctor-summary div {
+  display: grid;
+  gap: 3px;
+}
+
+.booking-doctor-summary span {
+  color: #647087;
+  font-size: 0.78rem;
+}
+
+.booking-schedule-list,
+.booking-date-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.booking-schedule-list > div {
+  display: grid;
+  gap: 3px;
+  min-width: 145px;
+  padding: 10px;
+  border: 1px solid #e6eaf1;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.booking-schedule-list span,
+.booking-schedule-list small {
+  color: #647087;
+  font-size: 0.76rem;
+}
+
 .dispense-form {
   max-width: 900px;
   margin: 0 auto;

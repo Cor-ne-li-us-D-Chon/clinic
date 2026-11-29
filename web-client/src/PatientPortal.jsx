@@ -11,7 +11,12 @@ export default function PatientPortal() {
   const [data, setData] = useState({});
   const [doctors, setDoctors] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [departmentId, setDepartmentId] = useState('');
+  const [doctorsLoading, setDoctorsLoading] = useState(false);
+  const [scheduleInfo, setScheduleInfo] = useState(null);
+  const [scheduleLoading, setScheduleLoading] = useState(false);
   const [slots, setSlots] = useState([]);
+  const [slotsLoading, setSlotsLoading] = useState(false);
   const [booking, setBooking] = useState({ doctor_id: '', appointment_date: '', appointment_time: '', type: 'consultation', reason: '' });
   const [profile, setProfile] = useState(null);
   const [selectedRecord, setSelectedRecord] = useState(null);
@@ -55,28 +60,57 @@ export default function PatientPortal() {
     request.then((result) => { if (active) setData((current) => ({ ...current, ...result })); })
       .catch((error) => { if (active) setMessage(error.message); });
     if (page === 'book') {
-      Promise.all([apiRequest('/portal/doctors'), apiRequest('/portal/departments')])
-        .then(([doctorList, departmentList]) => {
-          if (active) {
-            setDoctors(doctorList);
-            setDepartments(departmentList);
-          }
-        })
+      apiRequest('/portal/departments')
+        .then((departmentList) => { if (active) setDepartments(departmentList); })
         .catch((error) => { if (active) setMessage(error.message); });
     }
     return () => { active = false; };
   }, [account, page]);
 
   useEffect(() => {
+    if (!account || page !== 'book') return undefined;
+    let active = true;
+    setDoctors([]);
+    setDoctorsLoading(true);
+    const query = departmentId ? `?department_id=${encodeURIComponent(departmentId)}` : '';
+    apiRequest(`/portal/doctors${query}`)
+      .then((doctorList) => { if (active) setDoctors(doctorList); })
+      .catch((error) => { if (active) setMessage(error.message); })
+      .finally(() => { if (active) setDoctorsLoading(false); });
+    return () => { active = false; };
+  }, [account, page, departmentId]);
+
+  useEffect(() => {
+    if (!account || page !== 'book' || !booking.doctor_id) {
+      setScheduleInfo(null);
+      setScheduleLoading(false);
+      return undefined;
+    }
+    let active = true;
+    setScheduleInfo(null);
+    setScheduleLoading(true);
+    const query = new URLSearchParams({ doctor_id: booking.doctor_id });
+    apiRequest(`/portal/appointments/schedule-info?${query}`)
+      .then((info) => { if (active) setScheduleInfo(info); })
+      .catch((error) => { if (active) setMessage(error.message); })
+      .finally(() => { if (active) setScheduleLoading(false); });
+    return () => { active = false; };
+  }, [account, page, booking.doctor_id]);
+
+  useEffect(() => {
     if (!booking.doctor_id || !booking.appointment_date) {
       setSlots([]);
+      setSlotsLoading(false);
       return;
     }
     let active = true;
+    setSlots([]);
+    setSlotsLoading(true);
     const query = new URLSearchParams({ doctor_id: booking.doctor_id, date: booking.appointment_date });
     apiRequest(`/portal/appointments/slots?${query}`)
       .then(({ slots: available }) => { if (active) setSlots(available); })
-      .catch((error) => { if (active) setMessage(error.message); });
+      .catch((error) => { if (active) setMessage(error.message); })
+      .finally(() => { if (active) setSlotsLoading(false); });
     return () => { active = false; };
   }, [booking.doctor_id, booking.appointment_date]);
 
@@ -260,6 +294,11 @@ export default function PatientPortal() {
   }
 
   const dashboard = data.dashboard || {};
+  const selectedDoctor = doctors.find((doctor) => Number(doctor.id) === Number(booking.doctor_id));
+  const minimumBookingDate = dateInputValue(new Date());
+  const maxDate = new Date();
+  maxDate.setMonth(maxDate.getMonth() + 3);
+  const maximumBookingDate = dateInputValue(maxDate);
   return (
     <div className="app-shell portal-shell">
       <aside className="sidebar">
@@ -296,13 +335,26 @@ export default function PatientPortal() {
             </div>
             : <><button className="primary-button" onClick={() => setPage('book')} type="button">Book appointment</button><PortalAppointmentList appointments={data.appointments || []} onCancel={cancelAppointment} onView={viewAppointment} busy={busy} /></>)}
           {page === 'book' && <form className="table-card form-stack portal-form" onSubmit={bookAppointment}>
-            <label>Doctor<select required value={booking.doctor_id} onChange={(event) => setBooking({ ...booking, doctor_id: event.target.value, appointment_time: '' })}><option value="">Select doctor…</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name} · {doctor.specialization || 'General'}</option>)}</select></label>
-            <label>Department<select value="" onChange={async (event) => { if (!event.target.value) return; try { const list = await apiRequest(`/portal/doctors?department_id=${event.target.value}`); setDoctors(list); } catch (error) { setMessage(error.message); } }}><option value="">All departments</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label>
-            <label>Date<input required min={new Date().toISOString().slice(0, 10)} type="date" value={booking.appointment_date} onChange={(event) => setBooking({ ...booking, appointment_date: event.target.value, appointment_time: '' })} /></label>
-            <label>Available time<select required value={booking.appointment_time} onChange={(event) => setBooking({ ...booking, appointment_time: event.target.value })}><option value="">Select time…</option>{slots.filter((slot) => slot.available).map((slot) => <option key={slot.time} value={slot.time}>{slot.label}</option>)}</select></label>
+            <label>Department<select disabled={doctorsLoading} value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setBooking((current) => ({ ...current, doctor_id: '', appointment_date: '', appointment_time: '' })); setMessage(''); }}><option value="">All departments</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name} ({department.doctor_count})</option>)}</select></label>
+            <label>Doctor<select disabled={doctorsLoading} required value={booking.doctor_id} onChange={(event) => setBooking((current) => ({ ...current, doctor_id: event.target.value, appointment_date: '', appointment_time: '' }))}><option value="">{doctorsLoading ? 'Loading doctors…' : 'Select doctor…'}</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name} · {doctor.specialization || 'General'}</option>)}</select></label>
+            {selectedDoctor && <div className="booking-guidance">
+              <div className="booking-doctor-summary">
+                {photoUrl(selectedDoctor.photo) && <img alt="" src={photoUrl(selectedDoctor.photo)} />}
+                <div><strong>{selectedDoctor.name}</strong><span>{selectedDoctor.specialization || 'General'} · {selectedDoctor.department_name || 'Clinic'}</span><span>Consultation fee: {selectedDoctor.consultation_fee}</span></div>
+              </div>
+              <h3>Weekly schedule</h3>
+              {scheduleLoading
+                ? <p>Loading schedule…</p>
+                : scheduleInfo?.schedule?.length
+                  ? <div className="booking-schedule-list">{scheduleInfo.schedule.map((item) => <div key={item.day_of_week}><strong>{item.day_name}</strong><span>{item.start_time}–{item.end_time}</span><small>{item.slot_minutes}-minute slots</small></div>)}</div>
+                  : <p>No weekly schedule is configured for this doctor.</p>}
+              {scheduleInfo?.availability?.length > 0 && <><h3>Next available dates</h3><div className="booking-date-list">{scheduleInfo.availability.map((item) => <button className="page-button" disabled={item.full || scheduleLoading} key={item.date} onClick={() => setBooking((current) => ({ ...current, appointment_date: item.date, appointment_time: '' }))} type="button">{item.date} · {item.available} slots</button>)}</div></>}
+            </div>}
+            <label>Date<input disabled={!booking.doctor_id} max={maximumBookingDate} min={minimumBookingDate} required type="date" value={booking.appointment_date} onChange={(event) => setBooking((current) => ({ ...current, appointment_date: event.target.value, appointment_time: '' }))} /></label>
+            <label>Available time<select disabled={slotsLoading || !booking.appointment_date} required value={booking.appointment_time} onChange={(event) => setBooking((current) => ({ ...current, appointment_time: event.target.value }))}><option value="">{slotsLoading ? 'Loading available times…' : booking.appointment_date ? 'Select time…' : 'Choose a date first…'}</option>{slots.filter((slot) => slot.available).map((slot) => <option key={slot.time} value={slot.time}>{slot.label}</option>)}</select></label>
             <label>Appointment type<select value={booking.type} onChange={(event) => setBooking({ ...booking, type: event.target.value })}>{['consultation', 'follow_up', 'emergency', 'routine_checkup', 'specialist'].map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}</select></label>
             <label>Reason<textarea maxLength={5000} value={booking.reason} onChange={(event) => setBooking({ ...booking, reason: event.target.value })} /></label>
-            <button className="primary-button" disabled={busy} type="submit">Request appointment</button>
+            <button className="primary-button" disabled={busy || doctorsLoading || scheduleLoading || slotsLoading} type="submit">Request appointment</button>
           </form>}
           {page === 'records' && (selectedRecord
             ? <div className="table-card portal-form">
@@ -374,4 +426,8 @@ function PortalAppointmentList({ appointments, onCancel, onView, busy }) {
 function PortalRecords({ records, onView }) {
   if (!records.length) return <div className="table-card empty-state">No medical records are available.</div>;
   return <div className="table-card table-scroll"><table><thead><tr><th>Date</th><th>Record</th><th>Doctor</th><th>Department</th><th>Diagnosis</th><th /></tr></thead><tbody>{records.map((item) => <tr key={item.id}><td>{item.visit_date}</td><td>{item.record_no}</td><td>{item.doctor_name}</td><td>{item.department_name || '—'}</td><td>{item.diagnosis || '—'}</td><td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button></td></tr>)}</tbody></table></div>;
+}
+
+function dateInputValue(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }

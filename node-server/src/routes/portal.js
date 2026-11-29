@@ -70,6 +70,7 @@ router.post('/profile/password', authenticatePortal, changePassword);
 router.get('/dashboard', authenticatePortal, dashboard);
 router.get('/departments', authenticatePortal, listDepartments);
 router.get('/doctors', authenticatePortal, listDoctors);
+router.get('/appointments/schedule-info', authenticatePortal, scheduleInfo);
 router.get('/appointments/slots', authenticatePortal, listSlots);
 router.get('/appointments', authenticatePortal, listAppointments);
 router.post('/appointments', authenticatePortal, bookAppointment);
@@ -626,6 +627,80 @@ async function listDoctors(req, res, next) {
       values,
     );
     return res.json(rows);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function scheduleInfo(req, res, next) {
+  const doctorId = req.query.doctor_id;
+  if (!isPositiveInteger(doctorId)) {
+    return res.status(400).json({ error: 'A valid doctor ID is required' });
+  }
+  try {
+    const pool = getPool();
+    const [schedules] = await pool.execute(
+      `SELECT day_of_week, start_time, end_time, slot_minutes, max_patients
+       FROM doctor_schedules
+       WHERE doctor_id = ? AND is_available = 1
+       ORDER BY day_of_week`,
+      [Number(doctorId)],
+    );
+    if (schedules.length === 0) {
+      return res.json({ schedule: [], working_days: [], availability: [] });
+    }
+
+    const [clockRows] = await pool.execute(
+      `SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today`,
+    );
+    const [bookingRows] = await pool.execute(
+      `SELECT DATE_FORMAT(appointment_date, '%Y-%m-%d') AS booking_date,
+              COUNT(*) AS booked
+       FROM appointments
+       WHERE doctor_id = ? AND appointment_date >= CURDATE()
+         AND appointment_date < DATE_ADD(CURDATE(), INTERVAL 90 DAY)
+         AND status NOT IN ('cancelled', 'rejected') AND deleted_at IS NULL
+       GROUP BY appointment_date`,
+      [Number(doctorId)],
+    );
+
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const scheduleByDay = new Map(schedules.map((schedule) => [Number(schedule.day_of_week), schedule]));
+    const schedule = schedules.map((item) => {
+      const start = toMinutes(item.start_time);
+      const slotMinutes = Math.max(1, Number(item.slot_minutes));
+      return {
+        day_of_week: Number(item.day_of_week),
+        day_name: days[Number(item.day_of_week)],
+        start_time: formatAppointmentTime(item.start_time),
+        end_time: formatAppointmentTime(item.end_time),
+        slot_minutes: slotMinutes,
+        total_slots: Math.floor((toMinutes(item.end_time) - start) / slotMinutes),
+        max_patients: Number(item.max_patients),
+      };
+    });
+    const workingDays = schedules.map((item) => Number(item.day_of_week));
+    const bookingsByDate = new Map(bookingRows.map((row) => [row.booking_date, Number(row.booked)]));
+    const startDate = new Date(`${clockRows[0].today}T00:00:00Z`);
+    const availability = [];
+
+    for (let offset = 0; offset < 90 && availability.length < 30; offset += 1) {
+      const date = new Date(startDate);
+      date.setUTCDate(date.getUTCDate() + offset);
+      const dayOfWeek = date.getUTCDay();
+      const daySchedule = scheduleByDay.get(dayOfWeek);
+      if (!daySchedule) continue;
+
+      const dateKey = date.toISOString().slice(0, 10);
+      const total = Math.floor(
+        (toMinutes(daySchedule.end_time) - toMinutes(daySchedule.start_time))
+          / Math.max(1, Number(daySchedule.slot_minutes)),
+      );
+      const available = Math.max(0, total - (bookingsByDate.get(dateKey) || 0));
+      availability.push({ date: dateKey, available, total, full: available === 0 });
+    }
+
+    return res.json({ schedule, working_days: workingDays, availability });
   } catch (error) {
     return next(error);
   }
@@ -1389,6 +1464,12 @@ function normalizeTime(value) {
 function toMinutes(value) {
   const [hours, minutes] = String(value).split(':').map(Number);
   return hours * 60 + minutes;
+}
+
+function formatAppointmentTime(value) {
+  const minutes = toMinutes(value);
+  const hour = Math.floor(minutes / 60);
+  return `${hour % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
 function parsePage(value, fallback, maximum = 1000000) {
