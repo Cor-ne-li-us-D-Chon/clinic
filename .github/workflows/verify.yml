@@ -16,21 +16,21 @@ jobs:
           node-version: 20
           cache: npm
           cache-dependency-path: |
-            node-server/package-lock.json
-            web-client/package-lock.json
+            backend/package-lock.json
+            frontend/package-lock.json
 
       - name: Install backend
-        working-directory: node-server
+        working-directory: backend
         run: npm ci
 
       - name: Verify backend
-        working-directory: node-server
+        working-directory: backend
         run: npm run verify
 
       - name: Install frontend
-        working-directory: web-client
+        working-directory: frontend
         run: npm ci
 
       - name: Verify frontend
-        working-directory: web-client
+        working-directory: frontend
         run: npm test && npm run build

@@ -1,5 +1,5 @@
 {
-  "name": "clinic-system-api",
+  "name": "clinic-system-backend",
   "version": "1.0.0",
   "private": true,
   "description": "Node.js API for the Clinic Management System",
@@ -26,8 +26,8 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.5.0",
-    "mysql2": "^3.12.0",
     "nodemailer": "^10.6.1",
-    "pdfkit": "^0.21.0"
+    "pdfkit": "^0.21.0",
+    "pg": "^8.23.1"
   }
 }

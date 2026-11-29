@@ -43,9 +43,9 @@ desktop.ini
 getMessage().PHP_EOL
 
 # Node
-node-server/node_modules/
-node-server/.env
-web-client/node_modules/
-web-client/.env
-web-client/.env.local
-web-client/dist/
+backend/node_modules/
+backend/.env
+frontend/node_modules/
+frontend/.env
+frontend/.env.local
+frontend/dist/

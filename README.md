@@ -3,23 +3,23 @@
 The repository is moving from its PHP server-rendered application to a split
 deployment:
 
-- `node-server/` — Express API, deployed to Render.
-- `web-client/` — React + Vite web client, deployed to Vercel.
+- `backend/` — Express API, deployed to Render.
+- `frontend/` — React + Vite web client, deployed to Vercel.
 - The existing PHP application remains available as a fallback while feature
   parity and production readiness are validated.
 
 ## Run locally
 
-Requirements: Node.js 20+ and MySQL. The source-controlled
-`database/clinic_schema.sql` initializes the schema and required staff roles
+Requirements: Node.js 20+ and PostgreSQL. The source-controlled
+`database/clinic_schema.postgresql.sql` initializes the schema and required staff roles
 with basic clinic settings and a general-practice department, without
 including clinic records or default user accounts.
 
 1. Initialize a fresh database and apply the patient-portal tables:
 
    ```sh
-   mysql -u root -p < database/clinic_schema.sql
-   mysql -u root -p clinic_db < database/patient_portal_migration.sql
+   psql "$DATABASE_URL" --single-transaction --file database/clinic_schema.postgresql.sql
+   psql "$DATABASE_URL" --single-transaction --file database/patient_portal_migration.postgresql.sql
    ```
 
    Existing databases should not be recreated; back them up and apply only
@@ -28,7 +28,7 @@ including clinic records or default user accounts.
 2. Create the first administrator and start the API:
 
    ```powershell
-   cd node-server
+   cd backend
    Copy-Item .env.example .env
    # Set JWT_SECRET and DB_* values in .env
    # Configure FRONTEND_URL and SMTP_* / MAIL_FROM to enable password reset emails
@@ -47,7 +47,7 @@ including clinic records or default user accounts.
 3. Start the web client in a second terminal:
 
    ```powershell
-   cd web-client
+   cd frontend
    npm install
    $env:API_ORIGIN = "http://localhost:3001"
    npm run dev
@@ -58,15 +58,15 @@ including clinic records or default user accounts.
 ## Deploy the API to Render
 
 Create a Web Service for this repository. `render.yaml` configures the service
-with `node-server/` as its root directory and installs dependencies with
+with `backend/` as its root directory and installs dependencies with
 `npm ci`. Set the database variables and a random `JWT_SECRET` of at least 32
 characters in the Render dashboard. Set both `CORS_ORIGINS` and `FRONTEND_URL`
 to the deployed Vercel origin. The SMTP variables are optional unless password
 recovery email is required.
 
-The current schema is MySQL. Render's service configuration does not provision
-a MySQL database, so supply a reachable MySQL instance and its connection
-details as environment variables. If the provider requires TLS, set `DB_SSL`
+The current schema is PostgreSQL. Render's service configuration does not provision
+a PostgreSQL database automatically, so supply a reachable PostgreSQL instance
+and `DATABASE_URL`. If the provider requires TLS, set `DB_SSL`
 to `true` (and leave certificate verification enabled unless the provider
 specifically requires otherwise). Do not commit credentials.
 
@@ -81,7 +81,7 @@ blank only if the mail relay does not require it).
 ## Deploy the web client to Vercel
 
 Import the repository into Vercel and set the project root directory to
-`web-client`. Vercel detects Vite and the API proxy function. Add the environment
+`frontend`. Vercel detects Vite and the API proxy function. Add the environment
 variable `API_ORIGIN` with the Render API origin, such as
 `https://clinic-system-api.onrender.com`, then deploy. The proxy keeps browser
 API and upload requests same-origin so secure authentication cookies work in
@@ -114,18 +114,18 @@ tables and baseline roles, settings, and a general-practice department without
 dropping an existing database or including user accounts. Set clinic-specific
 contact information and currency in **Settings** after creating the
 administrator. Create that initial administrator with
-`npm run create-admin` from `node-server/`. Patient portal features also require
+`npm run create-admin` from `backend/`. Patient portal features also require
 `database/patient_portal_migration.sql`, applied after the main schema. Portal
 registration creates pending accounts; staff with the administrator role must
 approve them using **Patient portal accounts** before patients can sign in.
 Portal booking requires active doctors and schedules.
 
-To restore the populated local dump with a MySQL client, back up the existing
+To restore the populated local dump with PostgreSQL tooling, back up the existing
 database first, set `DB_*` variables, and run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File database/restore-clinic-database.ps1 -AllowDatabaseReset
-cd node-server
+cd backend
 npm run verify-db
 ```
 
@@ -133,9 +133,9 @@ The restore command intentionally requires `-AllowDatabaseReset` because the
 dump recreates `clinic_db`. It does not run if the explicit reset flag is
 omitted.
 
-The Node API connects directly to the existing MySQL schema. A database-backed
+The Node API connects directly to the PostgreSQL schema. A database-backed
 integration run and production deployment have not yet been performed; provide
-all database credentials and verify the SQL against the selected MySQL provider
+all database credentials and verify the SQL against the selected PostgreSQL provider
 before routing live clinic traffic to this service.
 
 ### Known migration gaps
@@ -150,8 +150,8 @@ before routing live clinic traffic to this service.
 - Verify role-specific permissions, data workflows, and UI behavior against the
   PHP application before claiming full feature parity.
 - Deployment is intentionally deferred. The Node application has not been
-  validated against a populated MySQL database or deployed to Render/Vercel.
+  validated against a populated PostgreSQL database or deployed to Render/Vercel.
 
-The API checks can be run with `npm run verify` from `node-server/`. Frontend
+The API checks can be run with `npm run verify` from `backend/`. Frontend
 checks and production build can be run with `npm test` and `npm run build`
-from `web-client/`.
+from `frontend/`.

@@ -172,12 +172,12 @@ Key-value store with 19 default settings across 4 groups: general, appointments,
 ## Installation
 
 ```bash
-mysql -u root -p < database/clinic_schema.sql
-mysql -u root -p clinic_db < database/patient_portal_migration.sql
+psql "$DATABASE_URL" --single-transaction --file database/clinic_schema.postgresql.sql
+psql "$DATABASE_URL" --single-transaction --file database/patient_portal_migration.postgresql.sql
 ```
 
 The schema seeds staff roles, editable settings with blank contact details,
 and a generic **General Practice** department. It creates no user accounts or
-default passwords. From `node-server/`, configure `.env` and run
+default passwords. From `backend/`, configure `.env` and run
 `npm run create-admin` to create the initial administrator through the Node.js
 application.
