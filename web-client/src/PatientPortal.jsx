@@ -21,6 +21,8 @@ export default function PatientPortal() {
   const [profile, setProfile] = useState(null);
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
+  const [cancellingAppointment, setCancellingAppointment] = useState(null);
+  const [cancellationReason, setCancellationReason] = useState('');
   const [passwords, setPasswords] = useState({ current_password: '', new_password: '', new_password_confirmation: '' });
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -157,6 +159,7 @@ export default function PatientPortal() {
       await apiRequest('/portal/appointments', { method: 'POST', body: booking });
       setMessage('Appointment request submitted.');
       setBooking({ doctor_id: '', appointment_date: '', appointment_time: '', type: 'consultation', reason: '' });
+      setSelectedAppointment(null);
       setPage('appointments');
     } catch (error) {
       setMessage(error.message);
@@ -165,12 +168,42 @@ export default function PatientPortal() {
     }
   }
 
-  async function cancelAppointment(id) {
+  function requestCancellation(appointment) {
+    setCancellingAppointment(appointment);
+    setCancellationReason('');
+  }
+
+  async function cancelAppointment() {
+    if (!cancellingAppointment) return;
     setBusy(true);
     try {
-      await apiRequest(`/portal/appointments/${id}/cancel`, { method: 'POST', body: {} });
+      await apiRequest(`/portal/appointments/${cancellingAppointment.id}/cancel`, {
+        method: 'POST',
+        body: { cancellation_reason: cancellationReason },
+      });
       const response = await apiRequest('/portal/appointments');
-      setData((current) => ({ ...current, appointments: response.data }));
+      setData((current) => ({
+        ...current,
+        appointments: response.data,
+        dashboard: current.dashboard
+          ? {
+            ...current.dashboard,
+            upcoming: current.dashboard.upcoming?.filter((item) => Number(item.id) !== Number(cancellingAppointment.id)),
+          }
+          : current.dashboard,
+      }));
+      setSelectedAppointment((current) => Number(current?.appointment?.id) === Number(cancellingAppointment.id)
+        ? {
+          ...current,
+          appointment: {
+            ...current.appointment,
+            status: 'cancelled',
+            cancellation_reason: cancellationReason.trim() || 'Cancelled by patient',
+          },
+        }
+        : current);
+      setCancellingAppointment(null);
+      setCancellationReason('');
       setMessage('Appointment cancelled.');
     } catch (error) {
       setMessage(error.message);
@@ -322,18 +355,40 @@ export default function PatientPortal() {
               <div className="stat-card"><span className="stat-label">Completed appointments</span><strong>{dashboard.stats?.completed ?? 0}</strong></div>
               <div className="stat-card"><span className="stat-label">Unread notifications</span><strong>{dashboard.unread_notifications ?? 0}</strong></div>
             </div>
-            <h2>Next appointments</h2><PortalAppointmentList appointments={dashboard.upcoming || []} onCancel={cancelAppointment} onView={viewAppointment} busy={busy} />
+            <h2>Next appointments</h2>            <PortalAppointmentList appointments={dashboard.upcoming || []} onCancel={requestCancellation} onView={viewAppointment} busy={busy} />
             {dashboard.announcements?.length > 0 && <div className="table-card"><h2>Clinic announcements</h2>{dashboard.announcements.map((item) => <p key={item.id}><strong>{item.title}</strong> — {item.body}</p>)}</div>}
           </div>}
           {page === 'appointments' && (selectedAppointment
             ? <div className="table-card portal-form">
-              <button className="secondary-button" onClick={() => setSelectedAppointment(null)} type="button">Back to appointments</button>
-              <h2>Appointment {selectedAppointment.appointment?.reference_no}</h2>
-              <p>{selectedAppointment.appointment?.appointment_date} · {selectedAppointment.appointment?.appointment_time}</p>
-              <p>Doctor: {selectedAppointment.appointment?.doctor_name || '—'} · Status: {selectedAppointment.appointment?.status}</p>
-              <p>{selectedAppointment.appointment?.reason || 'No reason provided.'}</p>
+              <div className="form-actions">
+                <button className="secondary-button" onClick={() => setSelectedAppointment(null)} type="button">Back to appointments</button>
+                <button className="secondary-button" onClick={() => { setSelectedAppointment(null); setPage('book'); }} type="button">Book another</button>
+              </div>
+              <div className="detail-person">
+                {photoUrl(selectedAppointment.appointment?.doctor_photo) && <img alt="" src={photoUrl(selectedAppointment.appointment.doctor_photo)} />}
+                <div><h3>Appointment {selectedAppointment.appointment?.reference_no}</h3><p>Dr. {selectedAppointment.appointment?.doctor_name || '—'} · {selectedAppointment.appointment?.specialization || '—'}</p></div>
+                <span className={`badge badge--${selectedAppointment.appointment?.status}`}>{selectedAppointment.appointment?.status?.replaceAll('_', ' ')}</span>
+              </div>
+              {selectedAppointment.appointment?.status === 'approved' && <p className="form-success" role="status">Confirmed. Please arrive 10 minutes early.</p>}
+              {selectedAppointment.appointment?.status === 'pending' && <p className="notice-inline">Your appointment is pending approval from the clinic.</p>}
+              <section className="detail-section">
+                <h3>Appointment details</h3>
+                <dl>{[
+                  ['Department', selectedAppointment.appointment?.department_name],
+                  ['Date', selectedAppointment.appointment?.appointment_date?.slice(0, 10)],
+                  ['Time', selectedAppointment.appointment?.appointment_time],
+                  ['Duration', selectedAppointment.appointment?.duration_minutes ? `${selectedAppointment.appointment.duration_minutes} minutes` : null],
+                  ['Appointment type', selectedAppointment.appointment?.type?.replaceAll('_', ' ')],
+                  ['Consultation fee', selectedAppointment.appointment?.consultation_fee],
+                  ['Reason', selectedAppointment.appointment?.reason],
+                  ['Rejection reason', selectedAppointment.appointment?.rejection_reason],
+                  ['Cancellation reason', selectedAppointment.appointment?.cancellation_reason],
+                ].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+              </section>
+              {['pending', 'approved'].includes(selectedAppointment.appointment?.status)
+                && <button className="secondary-button" onClick={() => requestCancellation(selectedAppointment.appointment)} type="button">Cancel appointment</button>}
             </div>
-            : <><button className="primary-button" onClick={() => setPage('book')} type="button">Book appointment</button><PortalAppointmentList appointments={data.appointments || []} onCancel={cancelAppointment} onView={viewAppointment} busy={busy} /></>)}
+            : <><button className="primary-button" onClick={() => setPage('book')} type="button">Book appointment</button><PortalAppointmentList appointments={data.appointments || []} onCancel={requestCancellation} onView={viewAppointment} busy={busy} /></>)}
           {page === 'book' && <form className="table-card form-stack portal-form" onSubmit={bookAppointment}>
             <label>Department<select disabled={doctorsLoading} value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setBooking((current) => ({ ...current, doctor_id: '', appointment_date: '', appointment_time: '' })); setMessage(''); }}><option value="">All departments</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name} ({department.doctor_count})</option>)}</select></label>
             <label>Doctor<select disabled={doctorsLoading} required value={booking.doctor_id} onChange={(event) => setBooking((current) => ({ ...current, doctor_id: event.target.value, appointment_date: '', appointment_time: '' }))}><option value="">{doctorsLoading ? 'Loading doctors…' : 'Select doctor…'}</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name} · {doctor.specialization || 'General'}</option>)}</select></label>
@@ -413,6 +468,16 @@ export default function PatientPortal() {
             </div>
           </>}
         </section>
+        {cancellingAppointment && <div className="modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !busy) setCancellingAppointment(null);
+        }}>
+          <section aria-labelledby="cancel-appointment-title" aria-modal="true" className="modal" role="dialog">
+            <div className="modal-heading"><div><p className="eyebrow">PATIENT PORTAL</p><h2 id="cancel-appointment-title">Cancel appointment</h2></div><button aria-label="Close" className="icon-button" disabled={busy} onClick={() => setCancellingAppointment(null)} type="button">×</button></div>
+            <p>Are you sure you want to cancel <strong>{cancellingAppointment.reference_no}</strong>?</p>
+            <label className="form-field">Reason (optional)<textarea maxLength={1000} value={cancellationReason} onChange={(event) => setCancellationReason(event.target.value)} /></label>
+            <div className="form-actions"><button className="secondary-button" disabled={busy} onClick={() => setCancellingAppointment(null)} type="button">Keep appointment</button><button className="primary-button" disabled={busy} onClick={cancelAppointment} type="button">{busy ? 'Cancelling…' : 'Yes, cancel'}</button></div>
+          </section>
+        </div>}
       </main>
     </div>
   );
@@ -420,7 +485,7 @@ export default function PatientPortal() {
 
 function PortalAppointmentList({ appointments, onCancel, onView, busy }) {
   if (!appointments.length) return <div className="table-card empty-state">No appointments to display.</div>;
-  return <div className="table-card table-scroll"><table><thead><tr><th>Date</th><th>Time</th><th>Doctor</th><th>Department</th><th>Status</th><th /></tr></thead><tbody>{appointments.map((item) => <tr key={item.id}><td>{item.appointment_date}</td><td>{item.appointment_time}</td><td>{item.doctor_name || '—'}</td><td>{item.department_name || '—'}</td><td>{item.status}</td><td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button>{['pending', 'approved'].includes(item.status) && <button className="page-button" disabled={busy} onClick={() => onCancel(item.id)} type="button">Cancel</button>}</td></tr>)}</tbody></table></div>;
+  return <div className="table-card table-scroll"><table><thead><tr><th>Date</th><th>Time</th><th>Doctor</th><th>Department</th><th>Status</th><th /></tr></thead><tbody>{appointments.map((item) => <tr key={item.id}><td>{item.appointment_date}</td><td>{item.appointment_time}</td><td>{item.doctor_name || '—'}</td><td>{item.department_name || '—'}</td><td>{item.status}</td><td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button>{['pending', 'approved'].includes(item.status) && <button className="page-button" disabled={busy} onClick={() => onCancel(item)} type="button">Cancel</button>}</td></tr>)}</tbody></table></div>;
 }
 
 function PortalRecords({ records, onView }) {

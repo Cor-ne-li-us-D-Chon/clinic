@@ -988,6 +988,16 @@ tbody tr:last-child td {
   font-size: 0.85rem;
 }
 
+.notice-inline {
+  margin: 0 0 16px;
+  padding: 11px 14px;
+  border-left: 3px solid #d6972e;
+  border-radius: 0 8px 8px 0;
+  background: #fff8e9;
+  color: #805514;
+  font-size: 0.85rem;
+}
+
 .modal-backdrop {
   position: fixed;
   z-index: 10;
