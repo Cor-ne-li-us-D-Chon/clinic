@@ -1629,6 +1629,11 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
           setEditingRecord(patient);
           setFormOpen(true);
         }}
+        onEditMedicalRecord={(record) => {
+          setDetailResource(null);
+          setEditingRecord(record);
+          setFormOpen(true);
+        }}
         onPrintPatientCard={(patient) => {
           setDetailResource(null);
           setPatientCard(patient);
@@ -1699,6 +1704,7 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
         canCreateInvoice={['admin', 'accountant', 'receptionist'].includes(user.role)}
         canCreateDispense={['admin', 'doctor'].includes(user.role)}
         canBookAppointment={['admin', 'doctor', 'receptionist'].includes(user.role)}
+        canEditMedicalRecord={['admin', 'doctor', 'receptionist'].includes(user.role)}
         canEditPatient={['admin', 'receptionist'].includes(user.role)}
         canPrintPatientCard={['admin', 'receptionist'].includes(user.role)}
         canEditAppointment={kind === 'appointments'}
@@ -1757,6 +1763,7 @@ function ResourceDetails({
   onEditAppointment,
   onBookAppointment,
   onEditPatient,
+  onEditMedicalRecord,
   onPrintPatientCard,
   onBookDoctorAppointment,
   onEditDoctor,
@@ -1770,6 +1777,7 @@ function ResourceDetails({
   canCreateInvoice,
   canCreateDispense,
   canBookAppointment,
+  canEditMedicalRecord,
   canEditPatient,
   canPrintPatientCard,
   canEditAppointment,
@@ -1927,6 +1935,10 @@ function ResourceDetails({
         {kind === 'records' && result?.record && <>
           <div className="detail-person"><div><h3>{person.record_no}</h3><p>{person.patient_name} · Dr. {person.doctor_name} · {person.visit_date}</p></div>
             {person.is_confidential ? <span className="badge badge--pending">Confidential</span> : null}
+          </div>
+          <div className="form-actions">
+            {canEditMedicalRecord && <button className="secondary-button" onClick={() => onEditMedicalRecord(person)} type="button">Edit record</button>}
+            <button className="secondary-button" onClick={() => onOpenRelated('patients', person.patient_id)} type="button">View patient</button>
           </div>
           <div className="detail-grid">
             <DetailSection title="Clinical details" entries={[
