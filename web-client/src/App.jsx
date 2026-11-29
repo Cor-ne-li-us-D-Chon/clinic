@@ -888,6 +888,8 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   }));
   const [appliedAppointmentFilters, setAppliedAppointmentFilters] = useState(appointmentFilters);
   const [appointmentDoctors, setAppointmentDoctors] = useState([]);
+  const [patientFilters, setPatientFilters] = useState({ gender: '', blood_group: '', status: '' });
+  const [appliedPatientFilters, setAppliedPatientFilters] = useState(patientFilters);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(Boolean(initialFormValues));
   const [editingRecord, setEditingRecord] = useState(null);
@@ -906,6 +908,10 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         Object.entries(appliedAppointmentFilters).forEach(([field, value]) => {
           if (value) params.set(field, value);
         });
+      } else if (kind === 'patients') {
+        Object.entries(appliedPatientFilters).forEach(([field, value]) => {
+          if (value) params.set(field, value);
+        });
       }
       const result = await apiRequest(`${resource.endpoint}?${params}`);
       setData(Array.isArray(result)
@@ -918,7 +924,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
     }
   }
 
-  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters]);
+  useEffect(() => { load(); }, [kind, page, query, appliedAppointmentFilters, appliedPatientFilters]);
 
   useEffect(() => {
     if (kind !== 'appointments' || user.role === 'doctor') return undefined;
@@ -1047,6 +1053,7 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
           setPage(1);
           setQuery(search.trim());
           if (kind === 'appointments') setAppliedAppointmentFilters({ ...appointmentFilters });
+          if (kind === 'patients') setAppliedPatientFilters({ ...patientFilters });
         }}>
           <label className="search-field"><span aria-hidden="true">⌕</span><input aria-label={`Search ${heading.toLowerCase()}`} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${heading.toLowerCase()}…`} value={search} /></label>
           {kind === 'appointments' && <>
@@ -1061,7 +1068,21 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
             <label>From<input name="date_from" onChange={(event) => setAppointmentFilters((current) => ({ ...current, date_from: event.target.value }))} type="date" value={appointmentFilters.date_from} /></label>
             <label>To<input name="date_to" onChange={(event) => setAppointmentFilters((current) => ({ ...current, date_to: event.target.value }))} type="date" value={appointmentFilters.date_to} /></label>
           </>}
-          <button className="secondary-button" type="submit">{kind === 'appointments' ? 'Filter' : 'Search'}</button>
+          {kind === 'patients' && <>
+            <label>Gender<select name="gender" onChange={(event) => setPatientFilters((current) => ({ ...current, gender: event.target.value }))} value={patientFilters.gender}>
+              <option value="">All genders</option>
+              {['male', 'female', 'other'].map((gender) => <option key={gender} value={gender}>{gender}</option>)}
+            </select></label>
+            <label>Blood group<select name="blood_group" onChange={(event) => setPatientFilters((current) => ({ ...current, blood_group: event.target.value }))} value={patientFilters.blood_group}>
+              <option value="">All blood groups</option>
+              {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'].map((group) => <option key={group} value={group}>{group}</option>)}
+            </select></label>
+            <label>Status<select name="status" onChange={(event) => setPatientFilters((current) => ({ ...current, status: event.target.value }))} value={patientFilters.status}>
+              <option value="">All statuses</option>
+              {['active', 'inactive', 'deceased'].map((status) => <option key={status} value={status}>{status}</option>)}
+            </select></label>
+          </>}
+          <button className="secondary-button" type="submit">{['appointments', 'patients'].includes(kind) ? 'Filter' : 'Search'}</button>
           {kind === 'appointments' && <button className="page-button" onClick={() => {
             setSearch('');
             setQuery('');
@@ -1069,9 +1090,16 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
             setAppliedAppointmentFilters({ status: '', doctor_id: '', date_from: '', date_to: '' });
             setPage(1);
           }} type="button">Clear</button>}
+          {kind === 'patients' && <button className="page-button" onClick={() => {
+            setSearch('');
+            setQuery('');
+            setPatientFilters({ gender: '', blood_group: '', status: '' });
+            setAppliedPatientFilters({ gender: '', blood_group: '', status: '' });
+            setPage(1);
+          }} type="button">Clear</button>}
           {kind === 'patients' && <>
-            <a className="secondary-button" href={`/api/patients/export/excel?search=${encodeURIComponent(query)}`}>Download CSV</a>
-            <a className="secondary-button" href={`/api/patients/export/pdf?search=${encodeURIComponent(query)}`}>Download PDF</a>
+            <a className="secondary-button" href={`/api/patients/export/excel?${new URLSearchParams({ search: query, ...appliedPatientFilters })}`}>Download CSV</a>
+            <a className="secondary-button" href={`/api/patients/export/pdf?${new URLSearchParams({ search: query, ...appliedPatientFilters })}`}>Download PDF</a>
           </>}
         </form>
         <div className="table-scroll">
