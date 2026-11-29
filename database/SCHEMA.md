@@ -169,29 +169,15 @@ Key-value store with 19 default settings across 4 groups: general, appointments,
 
 ---
 
-## Default Credentials
-
-| Role | Email | Password |
-|------|-------|----------|
-| Administrator | admin@clinic.rw | Admin@123! |
-| Receptionist | receptionist@clinic.rw | Recept@123! |
-| Doctor | doctor@clinic.rw | Doctor@123! |
-| Pharmacist | pharmacist@clinic.rw | Pharma@123! |
-| Accountant | accountant@clinic.rw | Acct@123! |
-
----
-
 ## Installation
 
 ```bash
-# Option 1: MySQL CLI
-mysql -u root -p < database/clinic_db.sql
-
-# Option 2: PHP Installer (localhost only)
-http://localhost/Clinic-System/database/install.php
-
-# Option 3: phpMyAdmin
-# Import database/clinic_db.sql via Import tab
+mysql -u root -p < database/clinic_schema.sql
+mysql -u root -p clinic_db < database/patient_portal_migration.sql
 ```
 
-> **Delete `database/install.php` after first run.**
+The schema seeds staff roles, editable settings with blank contact details,
+and a generic **General Practice** department. It creates no user accounts or
+default passwords. From `node-server/`, configure `.env` and run
+`npm run create-admin` to create the initial administrator through the Node.js
+application.

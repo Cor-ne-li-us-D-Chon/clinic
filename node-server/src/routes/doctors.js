@@ -50,6 +50,39 @@ router.get('/departments', async (req, res, next) => {
   }
 });
 
+router.get('/available-users', authorize('admin'), async (req, res, next) => {
+  const rawDoctorId = req.query.doctor_id;
+  const doctorId = rawDoctorId === undefined ? null : Number(rawDoctorId);
+  if (rawDoctorId !== undefined
+      && (!/^[1-9]\d*$/.test(String(rawDoctorId)) || !Number.isSafeInteger(doctorId))) {
+    return res.status(400).json({ error: 'Invalid doctor ID' });
+  }
+
+  try {
+    const [rows] = await getPool().execute(
+      `SELECT u.id, u.name, u.email, u.status
+       FROM users u
+       JOIN roles r ON r.id = u.role_id
+       WHERE r.slug = 'doctor' AND u.deleted_at IS NULL
+         AND (u.status = 'active' OR EXISTS (
+           SELECT 1 FROM doctors current_doctor
+           WHERE current_doctor.user_id = u.id AND current_doctor.id = ?
+             AND current_doctor.deleted_at IS NULL
+         ))
+         AND NOT EXISTS (
+           SELECT 1 FROM doctors linked_doctor
+           WHERE linked_doctor.user_id = u.id AND linked_doctor.deleted_at IS NULL
+             AND (? IS NULL OR linked_doctor.id <> ?)
+         )
+       ORDER BY u.name`,
+      [doctorId, doctorId, doctorId],
+    );
+    return res.json(rows);
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.get('/', async (req, res, next) => {
   try {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
@@ -257,18 +290,20 @@ async function saveDoctor(req, res, next, update) {
 
   let photoSaved = false;
   let previousPhoto = null;
+  let existingDoctor = null;
   try {
     const pool = getPool();
     if (update) {
-      const [existing] = await pool.execute(
-        'SELECT id, photo FROM doctors WHERE id = ? AND deleted_at IS NULL LIMIT 1',
+      const [existingRows] = await pool.execute(
+        'SELECT id, photo, user_id FROM doctors WHERE id = ? AND deleted_at IS NULL LIMIT 1',
         [req.params.id],
       );
-      if (!existing[0]) {
+      if (!existingRows[0]) {
         await cleanupUploadedPhoto(req.uploadedPhoto);
         return res.status(404).json({ error: 'Doctor not found' });
       }
-      previousPhoto = existing[0].photo;
+      existingDoctor = existingRows[0];
+      previousPhoto = existingDoctor.photo;
     }
 
     const fields = Object.fromEntries(doctorFields.map((field) => [
@@ -277,6 +312,44 @@ async function saveDoctor(req, res, next, update) {
         ? null
         : (req.body[field] ?? null),
     ]));
+    const userIdProvided = Object.prototype.hasOwnProperty.call(req.body || {}, 'user_id');
+    if (req.user.role_slug !== 'admin') {
+      const requestedUserId = fields.user_id === null ? null : Number(fields.user_id);
+      const existingUserId = existingDoctor?.user_id === null || existingDoctor?.user_id === undefined
+        ? null
+        : Number(existingDoctor.user_id);
+      if ((!update && requestedUserId !== null)
+          || (update && userIdProvided && requestedUserId !== existingUserId)) {
+        await cleanupUploadedPhoto(req.uploadedPhoto);
+        return res.status(403).json({ error: 'Only administrators can link doctor login accounts' });
+      }
+      fields.user_id = update ? existingDoctor.user_id : null;
+    }
+    const keepsExistingUser = update
+      && fields.user_id !== null
+      && Number(fields.user_id) === Number(existingDoctor.user_id);
+    if (fields.user_id !== null && !keepsExistingUser) {
+      const currentDoctorId = update ? Number(req.params.id) : null;
+      const [users] = await pool.execute(
+        `SELECT u.id FROM users u
+         JOIN roles r ON r.id = u.role_id
+         WHERE u.id = ? AND u.status = 'active' AND u.deleted_at IS NULL
+           AND r.slug = 'doctor'
+           AND NOT EXISTS (
+             SELECT 1 FROM doctors linked_doctor
+             WHERE linked_doctor.user_id = u.id AND linked_doctor.deleted_at IS NULL
+               AND (? IS NULL OR linked_doctor.id <> ?)
+           )
+         LIMIT 1`,
+        [Number(fields.user_id), currentDoctorId, currentDoctorId],
+      );
+      if (users.length === 0) {
+        await cleanupUploadedPhoto(req.uploadedPhoto);
+        return res.status(400).json({
+          error: 'Select an active doctor account that is not linked to another doctor',
+        });
+      }
+    }
     fields.experience_years = Number(fields.experience_years || 0);
     fields.consultation_fee = Number(fields.consultation_fee);
     if (req.uploadedPhoto) fields.photo = req.uploadedPhoto;

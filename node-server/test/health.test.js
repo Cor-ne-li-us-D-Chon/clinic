@@ -59,10 +59,12 @@ test('mutating API requests without a CSRF token are rejected', async () => {
 });
 
 test('clinic data routes require authentication', async () => {
-  const response = await fetch(`${baseUrl}/api/patients`);
+  for (const path of ['/patients', '/doctors/available-users']) {
+    const response = await fetch(`${baseUrl}/api${path}`);
 
-  assert.equal(response.status, 401);
-  assert.deepEqual(await response.json(), { error: 'Authentication required' });
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: 'Authentication required' });
+  }
 });
 
 test('PDF export routes are mounted behind staff authentication', async () => {

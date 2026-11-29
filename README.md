@@ -10,10 +10,22 @@ deployment:
 
 ## Run locally
 
-Requirements: Node.js 20+ and a MySQL database initialized from
-`database/clinic_db.sql`.
+Requirements: Node.js 20+ and MySQL. The source-controlled
+`database/clinic_schema.sql` initializes the schema and required staff roles
+with basic clinic settings and a general-practice department, without
+including clinic records or default user accounts.
 
-1. Start the API:
+1. Initialize a fresh database and apply the patient-portal tables:
+
+   ```sh
+   mysql -u root -p < database/clinic_schema.sql
+   mysql -u root -p clinic_db < database/patient_portal_migration.sql
+   ```
+
+   Existing databases should not be recreated; back them up and apply only
+   migrations that have not already run.
+
+2. Create the first administrator and start the API:
 
    ```powershell
    cd node-server
@@ -21,13 +33,18 @@ Requirements: Node.js 20+ and a MySQL database initialized from
    # Set JWT_SECRET and DB_* values in .env
    # Configure FRONTEND_URL and SMTP_* / MAIL_FROM to enable password reset emails
    npm install
+   npm run create-admin
    npm run dev
    ```
+
+   The one-time setup command prompts for the initial administrator and hides
+   password input. It refuses to create another administrator if one already
+   exists.
 
    API health: `http://localhost:3001/api/health`  
    Database readiness: `http://localhost:3001/api/health/db`
 
-2. Start the web client in a second terminal:
+3. Start the web client in a second terminal:
 
    ```powershell
    cd web-client
@@ -81,10 +98,14 @@ against a populated copy of the clinic database.
 
 ### Database setup
 
-The local `database/clinic_db.sql` dump contains inserted clinic and patient
-records, so it is intentionally excluded from source control. A sanitized
-schema-only export is required to initialize a fresh database from this
-repository. Patient portal features also require
+The original `database/clinic_db.sql` dump contains clinic and patient records
+and remains excluded from source control. Use the sanitized
+`database/clinic_schema.sql` for a fresh database; it creates the 23 core
+tables and baseline roles, settings, and a general-practice department without
+dropping an existing database or including user accounts. Set clinic-specific
+contact information and currency in **Settings** after creating the
+administrator. Create that initial administrator with
+`npm run create-admin` from `node-server/`. Patient portal features also require
 `database/patient_portal_migration.sql`, applied after the main schema. Portal
 registration creates pending accounts; staff with the administrator role must
 approve them using **Patient portal accounts** before patients can sign in.

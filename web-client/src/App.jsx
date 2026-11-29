@@ -77,7 +77,7 @@ const resources = {
     ],
     actions: true,
     fields: [
-      { name: 'user_id', label: 'Linked user ID', type: 'number' },
+      { name: 'user_id', label: 'Linked doctor account', type: 'doctorUsers' },
       { name: 'department_id', label: 'Department', type: 'departments' },
       { name: 'name', label: 'Full name', required: true },
       { name: 'gender', label: 'Gender', type: 'select', required: true, options: ['male', 'female', 'other'] },
@@ -1059,7 +1059,7 @@ function ResourcePage({ kind, user, onMessage }) {
         </div>
       </div>
 
-      {formOpen && <ResourceForm kind={kind} resource={resource} initialRecord={editingRecord} onClose={() => { setFormOpen(false); setEditingRecord(null); }} onSubmit={submitForm} />}
+      {formOpen && <ResourceForm kind={kind} resource={resource} user={user} initialRecord={editingRecord} onClose={() => { setFormOpen(false); setEditingRecord(null); }} onSubmit={submitForm} />}
       {paymentInvoice && <PaymentForm
         invoice={paymentInvoice}
         onClose={() => setPaymentInvoice(null)}
@@ -1348,7 +1348,7 @@ function calculateAge(dateOfBirth) {
     - (today.getMonth() + 1 < month || (today.getMonth() + 1 === month && today.getDate() < day) ? 1 : 0));
 }
 
-function ResourceForm({ kind, resource, initialRecord, onClose, onSubmit }) {
+function ResourceForm({ kind, resource, user, initialRecord, onClose, onSubmit }) {
   const initialValues = Object.fromEntries(resource.fields.map((field) => [
     field.name,
     initialRecord?.[field.name] == null
@@ -1361,7 +1361,7 @@ function ResourceForm({ kind, resource, initialRecord, onClose, onSubmit }) {
   ]));
   const [values, setValues] = useState(initialValues);
   const [photoFile, setPhotoFile] = useState(null);
-  const [options, setOptions] = useState({ doctors: [], roles: [], categories: [], departments: [] });
+  const [options, setOptions] = useState({ doctors: [], roles: [], categories: [], departments: [], doctorUsers: [] });
   const [appointmentSlots, setAppointmentSlots] = useState([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1372,16 +1372,23 @@ function ResourceForm({ kind, resource, initialRecord, onClose, onSubmit }) {
     const needsRoles = resource.fields.some((field) => field.type === 'roles');
     const needsCategories = resource.fields.some((field) => field.type === 'categories');
     const needsDepartments = resource.fields.some((field) => field.type === 'departments');
-    if (!needsDoctors && !needsRoles && !needsCategories && !needsDepartments) {
+    const needsDoctorUsers = kind === 'doctors' && user.role === 'admin';
+    if (!needsDoctors && !needsRoles && !needsCategories && !needsDepartments && !needsDoctorUsers) {
       return;
     }
+    const doctorUsersEndpoint = initialRecord?.id
+      ? `/doctors/available-users?doctor_id=${encodeURIComponent(initialRecord.id)}`
+      : '/doctors/available-users';
     Promise.all([
       needsDoctors ? apiRequest('/doctors/lookup') : Promise.resolve([]),
       needsRoles ? apiRequest('/users/roles') : Promise.resolve([]),
       needsCategories ? apiRequest('/pharmacy/categories?status=active') : Promise.resolve([]),
       needsDepartments ? apiRequest('/doctors/departments') : Promise.resolve([]),
-    ]).then(([doctors, roles, categories, departments]) => setOptions({ doctors, roles, categories, departments })).catch((requestError) => setError(requestError.message));
-  }, [kind, resource.fields]);
+      needsDoctorUsers ? apiRequest(doctorUsersEndpoint) : Promise.resolve([]),
+    ]).then(([doctors, roles, categories, departments, doctorUsers]) => setOptions({
+      doctors, roles, categories, departments, doctorUsers,
+    })).catch((requestError) => setError(requestError.message));
+  }, [kind, resource.fields, initialRecord?.id, user.role]);
 
   useEffect(() => {
     if (kind !== 'appointments' || !values.doctor_id || !values.appointment_date) {
@@ -1445,7 +1452,8 @@ function ResourceForm({ kind, resource, initialRecord, onClose, onSubmit }) {
         <div className="modal-heading"><div><p className="eyebrow">NEW RECORD</p><h2 id="form-title">Add {kind === 'appointments' ? 'appointment' : kind.slice(0, -1)}</h2></div><button className="icon-button" onClick={onClose} type="button" aria-label="Close">×</button></div>
         <form className="form-stack" onSubmit={submit}>
           <div className="form-grid">
-            {resource.fields.filter((field) => !(kind === 'pharmacy' && initialRecord && field.name === 'quantity_in_stock')).map((field) => field.type === 'patients'
+            {resource.fields.filter((field) => !(kind === 'pharmacy' && initialRecord && field.name === 'quantity_in_stock')
+              && !(kind === 'doctors' && user.role !== 'admin' && field.name === 'user_id')).map((field) => field.type === 'patients'
               ? <div className="form-field" key={field.name}>
                   <span>{field.label}</span>
                   <PatientSearchField
@@ -1463,8 +1471,8 @@ function ResourceForm({ kind, resource, initialRecord, onClose, onSubmit }) {
                   </select>
                 : field.type === 'select'
                   ? <select onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} required={field.required} value={values[field.name]}><option value="">Select…</option>{field.options.map((option) => <option key={option} value={option}>{option.replace('_', ' ')}</option>)}</select>
-                  : field.type === 'doctors' || field.type === 'roles' || field.type === 'categories' || field.type === 'departments'
-                    ? <select onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} required={field.required} value={values[field.name]}><option value="">Select…</option>{options[field.type].map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select>
+                  : field.type === 'doctors' || field.type === 'roles' || field.type === 'categories' || field.type === 'departments' || field.type === 'doctorUsers'
+                    ? <select onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} required={field.required} value={values[field.name]}><option value="">Select…</option>{options[field.type].map((option) => <option key={option.id} value={option.id}>{field.type === 'doctorUsers' ? `${option.name} (${option.email})${option.status === 'active' ? '' : ' · inactive'}` : option.name}</option>)}</select>
                     : field.type === 'textarea'
                       ? <textarea onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} value={values[field.name]} />
                       : <input onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} required={field.required && !(initialRecord && ['password', 'password_confirmation'].includes(field.name))} type={field.type || 'text'} value={values[field.name]} />}
