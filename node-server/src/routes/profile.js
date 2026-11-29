@@ -68,7 +68,8 @@ router.put('/', async (req, res, next) => {
       [name.trim(), email.trim(), phone.trim(), gender, req.user.id],
     );
     const [updated] = await pool.execute(
-      `SELECT u.id, u.name, u.email, u.phone, u.photo, u.status,
+      `SELECT u.id, u.name, u.email, u.phone, u.photo, u.gender, u.status,
+              u.last_login_at, u.created_at,
               r.slug AS role_slug, r.name AS role_name
        FROM users u JOIN roles r ON r.id = u.role_id
        WHERE u.id = ? AND u.deleted_at IS NULL LIMIT 1`,
@@ -129,7 +130,8 @@ router.post('/avatar', uploadAvatar, async (req, res, next) => {
     );
     photoSaved = true;
     const [updated] = await pool.execute(
-      `SELECT u.id, u.name, u.email, u.phone, u.photo, u.status,
+      `SELECT u.id, u.name, u.email, u.phone, u.photo, u.gender, u.status,
+              u.last_login_at, u.created_at,
               r.slug AS role_slug, r.name AS role_name
        FROM users u JOIN roles r ON r.id = u.role_id
        WHERE u.id = ? AND u.deleted_at IS NULL LIMIT 1`,

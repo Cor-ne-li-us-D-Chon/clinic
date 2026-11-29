@@ -2849,7 +2849,9 @@ function ProfilePage({ onMessage, onUserUpdate }) {
   const [profile, setProfile] = useState(null);
   const [recentActivity, setRecentActivity] = useState([]);
   const [passwords, setPasswords] = useState({ current_password: '', new_password: '', new_password_confirmation: '' });
+  const [passwordVisibility, setPasswordVisibility] = useState({});
   const [busy, setBusy] = useState(false);
+  const passwordStrength = getPasswordStrength(passwords.new_password);
 
   useEffect(() => {
     let active = true;
@@ -2927,7 +2929,7 @@ function ProfilePage({ onMessage, onUserUpdate }) {
         <div className="profile-photo-image">{photoUrl(profile.photo)
           ? <img alt={`${profile.name} profile`} src={photoUrl(profile.photo)} />
           : profile.name?.slice(0, 1).toUpperCase()}</div>
-        <div><h2>Profile photo</h2><p>JPG, PNG, GIF, or WebP; maximum 2 MB.</p>
+        <div><h2>{profile.name}</h2><p>{profile.email}</p><span className="badge">{profile.role_name || profile.role_slug || 'Staff'}</span><p>JPG, PNG, GIF, or WebP; maximum 2 MB.</p>
           <label className="secondary-button file-picker-button">Choose photo<input accept="image/jpeg,image/png,image/gif,image/webp" disabled={busy} onChange={uploadPhoto} type="file" /></label>
         </div>
       </div>
@@ -2935,6 +2937,8 @@ function ProfilePage({ onMessage, onUserUpdate }) {
         <section className="table-card profile-summary-card">
           <h2>Account information</h2>
           <dl>
+            <dt>Phone</dt><dd>{profile.phone || '—'}</dd>
+            <dt>Gender</dt><dd>{profile.gender ? `${profile.gender.slice(0, 1).toUpperCase()}${profile.gender.slice(1)}` : '—'}</dd>
             <dt>Role</dt><dd>{profile.role_name || profile.role_slug || '—'}</dd>
             <dt>Status</dt><dd>{profile.status || '—'}</dd>
             <dt>Last login</dt><dd>{profile.last_login_at ? new Date(profile.last_login_at).toLocaleString() : '—'}</dd>
@@ -2969,13 +2973,43 @@ function ProfilePage({ onMessage, onUserUpdate }) {
         <form className="table-card form-stack" onSubmit={changePassword}>
           <h2>Change password</h2>
           {Object.entries({ current_password: 'Current password', new_password: 'New password', new_password_confirmation: 'Confirm new password' }).map(([field, label]) => (
-            <label key={field}>{label}<input required type="password" value={passwords[field]} onChange={(event) => setPasswords({ ...passwords, [field]: event.target.value })} /></label>
+            <label key={field}>{label}
+              <div className="password-field">
+                <input required type={passwordVisibility[field] ? 'text' : 'password'} value={passwords[field]} onChange={(event) => setPasswords({ ...passwords, [field]: event.target.value })} />
+                <button aria-label={`${passwordVisibility[field] ? 'Hide' : 'Show'} ${label.toLowerCase()}`} className="password-visibility-button" onClick={() => setPasswordVisibility({ ...passwordVisibility, [field]: !passwordVisibility[field] })} type="button">{passwordVisibility[field] ? 'Hide' : 'Show'}</button>
+              </div>
+              {field === 'new_password' && passwordStrength && <div className="password-strength">
+                <div aria-label="Password strength" aria-valuemax="5" aria-valuemin="0" aria-valuenow={passwordStrength.score} className="password-strength-track" role="meter">
+                  <span style={{ backgroundColor: passwordStrength.color, width: passwordStrength.width }} />
+                </div>
+                <small style={{ color: passwordStrength.color }}>{passwordStrength.label}</small>
+              </div>}
+            </label>
           ))}
           <button className="primary-button" disabled={busy} type="submit">Update password</button>
         </form>
       </div>
     </section>
   );
+}
+
+function getPasswordStrength(value) {
+  if (!value) return null;
+  const score = [
+    value.length >= 8,
+    /[A-Z]/.test(value),
+    /[a-z]/.test(value),
+    /\d/.test(value),
+    /[\W_]/.test(value),
+  ].filter(Boolean).length;
+  const levels = [
+    { color: '#dc3545', label: 'Very Weak', width: '20%' },
+    { color: '#fd7e14', label: 'Weak', width: '40%' },
+    { color: '#ffc107', label: 'Fair', width: '60%' },
+    { color: '#20c997', label: 'Good', width: '80%' },
+    { color: '#198754', label: 'Strong', width: '100%' },
+  ];
+  return { ...levels[Math.max(0, score - 1)], score };
 }
 
 function navIcon(id) {
