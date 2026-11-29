@@ -1186,6 +1186,65 @@ tbody tr:last-child td {
   font-weight: 650;
 }
 
+.revenue-chart-card {
+  margin: 16px 18px;
+  padding: 18px;
+  border: 1px solid #e6eaf1;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.revenue-chart-card h2 {
+  margin: 0 0 16px;
+  color: #17233c;
+  font-size: 1rem;
+}
+
+.revenue-chart-scroll {
+  overflow-x: auto;
+}
+
+.revenue-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  min-width: max-content;
+  height: 190px;
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+  border-bottom: 1px solid #dfe4ed;
+}
+
+.revenue-chart-column {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 7px;
+  width: 42px;
+  height: 100%;
+  text-align: center;
+}
+
+.revenue-chart-track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+}
+
+.revenue-chart-bar {
+  width: 24px;
+  min-height: 0;
+  border: 1px solid #198754;
+  border-radius: 4px 4px 0 0;
+  background: rgba(25, 135, 84, 0.2);
+}
+
+.revenue-chart-date {
+  color: #46536b;
+  font-size: 0.7rem;
+}
+
 .settings-form {
   display: grid;
   gap: 20px;

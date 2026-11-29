@@ -2292,6 +2292,8 @@ function ReportsPage({ onMessage }) {
   const rows = Array.isArray(reportData)
     ? reportData
     : reportData?.rows || reportData?.medicines || reportData?.daily || [];
+  const dailyRevenue = report === 'revenue' && Array.isArray(reportData?.daily) ? reportData.daily : [];
+  const maxDailyRevenue = Math.max(0, ...dailyRevenue.map((row) => Number(row.revenue) || 0));
   const columns = rows.length ? Object.keys(rows[0]).filter((key) => !['password', 'deleted_at'].includes(key)) : [];
   const totals = reportData?.totals;
   const breakdown = report === 'patients'
@@ -2368,6 +2370,24 @@ function ReportsPage({ onMessage }) {
           {typeof reportData?.total === 'number' && <p className="report-summary">Total: {reportData.total}</p>}
           {totals && <p className="report-summary">Total billed: {totals.total} · Paid: {totals.paid} · Balance: {totals.balance}</p>}
           {breakdown?.length > 0 && <p className="report-summary">Breakdown: {breakdown.join(' · ')}</p>}
+          {report === 'revenue' && <section className="revenue-chart-card" aria-label="Daily revenue">
+            <h2>Daily Revenue</h2>
+            {dailyRevenue.length
+              ? <div className="revenue-chart-scroll">
+                <ol className="revenue-chart" aria-label="Revenue by day">
+                  {dailyRevenue.map((row) => {
+                    const value = Number(row.revenue) || 0;
+                    const height = maxDailyRevenue > 0 ? (value / maxDailyRevenue) * 100 : 0;
+                    const date = String(row.date).slice(0, 10);
+                    return <li key={date} className="revenue-chart-column" title={`${date}: ${value.toLocaleString()}`}>
+                      <div className="revenue-chart-track"><span className="revenue-chart-bar" style={{ height: `${height}%` }} /></div>
+                      <span className="revenue-chart-date">{date.slice(5)}</span>
+                    </li>;
+                  })}
+                </ol>
+              </div>
+              : <p className="empty-state">No revenue data for selected period.</p>}
+          </section>}
           <div className="table-scroll">
             <table>
               <thead><tr>{columns.map((column) => <th key={column}>{column.replaceAll('_', ' ')}</th>)}</tr></thead>
