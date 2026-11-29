@@ -1135,7 +1135,8 @@ function ResourcePage({ kind, user, initialFormValues, onNavigate, onMessage }) 
             unit_price: String(appointment.consultation_fee || 0),
           });
         }}
-        canCreateInvoice={['admin', 'receptionist'].includes(user.role)}
+        canCreateRecord={['doctor', 'receptionist'].includes(user.role)}
+        canCreateInvoice={['accountant', 'receptionist'].includes(user.role)}
       />}
     </section>
   );
@@ -1179,7 +1180,7 @@ function PatientCardPrint({ patient, onClose }) {
   );
 }
 
-function ResourceDetails({ kind, id, onClose, onCreateRecord, onCreateInvoice, canCreateInvoice }) {
+function ResourceDetails({ kind, id, onClose, onCreateRecord, onCreateInvoice, canCreateRecord, canCreateInvoice }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const endpoint = {
@@ -1311,8 +1312,8 @@ function ResourceDetails({ kind, id, onClose, onCreateRecord, onCreateInvoice, c
             ['Reason', person.reason], ['Notes', person.notes],
             ['Rejection reason', person.rejection_reason], ['Cancellation reason', person.cancellation_reason],
           ]} />
-          {person.status === 'completed' && <div className="form-actions">
-            <button className="secondary-button" onClick={() => onCreateRecord(person)} type="button">Add medical record</button>
+          {person.status === 'completed' && (canCreateRecord || canCreateInvoice) && <div className="form-actions">
+            {canCreateRecord && <button className="secondary-button" onClick={() => onCreateRecord(person)} type="button">Add medical record</button>}
             {canCreateInvoice && <button className="primary-button" onClick={() => onCreateInvoice(person)} type="button">Create invoice</button>}
           </div>}
         </>}
