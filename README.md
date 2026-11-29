@@ -120,6 +120,19 @@ registration creates pending accounts; staff with the administrator role must
 approve them using **Patient portal accounts** before patients can sign in.
 Portal booking requires active doctors and schedules.
 
+To restore the populated local dump with a MySQL client, back up the existing
+database first, set `DB_*` variables, and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File database/restore-clinic-database.ps1 -AllowDatabaseReset
+cd node-server
+npm run verify-db
+```
+
+The restore command intentionally requires `-AllowDatabaseReset` because the
+dump recreates `clinic_db`. It does not run if the explicit reset flag is
+omitted.
+
 The Node API connects directly to the existing MySQL schema. A database-backed
 integration run and production deployment have not yet been performed; provide
 all database credentials and verify the SQL against the selected MySQL provider
