@@ -1472,7 +1472,7 @@ tbody tr:last-child td {
 
 .schedule-row {
   display: grid;
-  grid-template-columns: minmax(110px, 1fr) repeat(3, minmax(100px, 1fr));
+  grid-template-columns: minmax(110px, 1fr) repeat(4, minmax(100px, 1fr));
   align-items: end;
   gap: 12px;
   padding: 12px;
@@ -1487,7 +1487,8 @@ tbody tr:last-child td {
   font-size: 0.77rem;
 }
 
-.schedule-row input:not([type="checkbox"]) {
+.schedule-row input:not([type="checkbox"]),
+.schedule-row select {
   min-height: 38px;
   padding: 7px 9px;
   border: 1px solid #dfe4ed;

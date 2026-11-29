@@ -1870,6 +1870,7 @@ function DispensePage({ initialValues, onMessage }) {
 
 function ScheduleEditor({ doctor, onClose, onSaved }) {
   const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const slotOptions = [15, 20, 30, 45, 60];
   const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -1883,13 +1884,14 @@ function ScheduleEditor({ doctor, onClose, onSaved }) {
         const byDay = new Map(existing.map((item) => [Number(item.day_of_week), item]));
         setSchedules(dayNames.map((day, day_of_week) => {
           const item = byDay.get(day_of_week);
+          const slotMinutes = Number(item?.slot_minutes);
           return {
             day,
             day_of_week,
             is_available: Boolean(item && Number(item.is_available)),
             start_time: item?.start_time ? String(item.start_time).slice(0, 5) : '09:00',
             end_time: item?.end_time ? String(item.end_time).slice(0, 5) : '17:00',
-            slot_minutes: item?.slot_minutes || 30,
+            slot_minutes: item ? (slotOptions.includes(slotMinutes) ? slotMinutes : slotOptions[0]) : 30,
             max_patients: item?.max_patients || 10,
           };
         }));
@@ -1926,7 +1928,8 @@ function ScheduleEditor({ doctor, onClose, onSaved }) {
             <label className="schedule-day"><input checked={item.is_available} onChange={(event) => update(index, 'is_available', event.target.checked)} type="checkbox" />{item.day}</label>
             <label>From<input disabled={!item.is_available} onChange={(event) => update(index, 'start_time', event.target.value)} type="time" value={item.start_time} /></label>
             <label>To<input disabled={!item.is_available} onChange={(event) => update(index, 'end_time', event.target.value)} type="time" value={item.end_time} /></label>
-            <label>Slot (min)<input disabled={!item.is_available} min="1" max="240" onChange={(event) => update(index, 'slot_minutes', Number(event.target.value))} type="number" value={item.slot_minutes} /></label>
+            <label>Slot (min)<select disabled={!item.is_available} onChange={(event) => update(index, 'slot_minutes', Number(event.target.value))} value={item.slot_minutes}>{slotOptions.map((minutes) => <option key={minutes} value={minutes}>{minutes}</option>)}</select></label>
+            <label>Max patients<input disabled={!item.is_available} min="1" max="50" onChange={(event) => update(index, 'max_patients', Number(event.target.value))} type="number" value={item.max_patients} /></label>
           </div>)}</div>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="form-actions"><button className="secondary-button" onClick={onClose} type="button">Cancel</button><button className="primary-button" disabled={busy} type="submit">{busy ? 'Saving…' : 'Save schedule'}</button></div>
