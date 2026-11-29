@@ -127,7 +127,9 @@ before routing live clinic traffic to this service.
   additional UI work.
 - Staff profile and managed-user, patient-portal, patient-record, and
   doctor-record photos are stored on local disk under `public/uploads/`
-  (2 MB staff limit; 5 MB for patient and doctor photos).
+  (2 MB staff limit; 5 MB for patient and doctor photos). No paid persistent
+  disk is configured for Render, so uploaded photos may be lost after a service
+  restart or redeploy; do not rely on photo persistence in production yet.
 - Verify role-specific permissions, data workflows, and UI behavior against the
   PHP application before claiming full feature parity.
 - Deployment is intentionally deferred. The Node application has not been
