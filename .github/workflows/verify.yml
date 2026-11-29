@@ -1,0 +1,36 @@
+name: Verify Node conversion
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            node-server/package-lock.json
+            web-client/package-lock.json
+
+      - name: Install backend
+        working-directory: node-server
+        run: npm ci
+
+      - name: Verify backend
+        working-directory: node-server
+        run: npm run verify
+
+      - name: Install frontend
+        working-directory: web-client
+        run: npm ci
+
+      - name: Verify frontend
+        working-directory: web-client
+        run: npm test && npm run build
