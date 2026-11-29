@@ -1,3 +1,5 @@
+import { getProxyUpstreamPath } from '../src/proxy-path.js';
+
 export const config = {
   api: { bodyParser: false },
 };
@@ -10,7 +12,7 @@ export default async function handler(req, res) {
 
   let upstreamUrl;
   try {
-    upstreamUrl = new URL(req.url, apiOrigin);
+    upstreamUrl = new URL(getProxyUpstreamPath(req.url), apiOrigin);
   } catch (error) {
     console.error('Invalid API_ORIGIN configuration:', error);
     return res.status(500).json({ error: 'API proxy configuration is invalid' });

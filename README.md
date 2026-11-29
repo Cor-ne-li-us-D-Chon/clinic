@@ -80,7 +80,8 @@ Import the repository into Vercel and set the project root directory to
 `web-client`. Vercel detects Vite and the API proxy function. Add the environment
 variable `API_ORIGIN` with the Render API origin, such as
 `https://clinic-system-api.onrender.com`, then deploy. The proxy keeps browser
-API requests same-origin so secure authentication cookies work in production.
+API and upload requests same-origin so secure authentication cookies work in
+production and stored photos load through the Render API.
 
 ## Node.js migration status
 
