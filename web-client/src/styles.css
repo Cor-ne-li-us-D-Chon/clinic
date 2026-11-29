@@ -1843,6 +1843,13 @@ tbody tr:last-child td {
   color: #929caf;
 }
 
+.portal-notification-note {
+  margin: 0;
+  padding: 12px 18px;
+  color: #65718a;
+  font-size: 0.8rem;
+}
+
 .text-button {
   padding: 0;
   border: 0;

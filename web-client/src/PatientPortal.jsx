@@ -28,6 +28,8 @@ export default function PatientPortal() {
   const [appointmentsLoading, setAppointmentsLoading] = useState(false);
   const [recordPage, setRecordPage] = useState(1);
   const [recordsLoading, setRecordsLoading] = useState(false);
+  const [notificationPage, setNotificationPage] = useState(1);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [passwords, setPasswords] = useState({ current_password: '', new_password: '', new_password_confirmation: '' });
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -60,7 +62,7 @@ export default function PatientPortal() {
         : page === 'records'
           ? Promise.resolve({})
           : page === 'notifications'
-            ? apiRequest('/portal/notifications').then((response) => ({ notifications: response.data }))
+              ? Promise.resolve({})
             : page === 'profile'
               ? apiRequest('/portal/profile').then((response) => { setProfile(response.profile); return {}; })
               : Promise.resolve({});
@@ -93,6 +95,27 @@ export default function PatientPortal() {
       .finally(() => { if (active) setRecordsLoading(false); });
     return () => { active = false; };
   }, [account, page, recordPage]);
+
+  useEffect(() => {
+    if (!account || page !== 'notifications') return undefined;
+    let active = true;
+    setNotificationsLoading(true);
+    const query = new URLSearchParams({ page: String(notificationPage), per_page: '15' });
+    apiRequest('/portal/notifications/read-all', { method: 'POST', body: {} })
+      .then(() => apiRequest(`/portal/notifications?${query}`))
+      .then((response) => {
+        if (active) {
+          setData((current) => ({
+            ...current,
+            notifications: response.data,
+            notificationsPagination: response,
+          }));
+        }
+      })
+      .catch((error) => { if (active) setMessage(error.message); })
+      .finally(() => { if (active) setNotificationsLoading(false); });
+    return () => { active = false; };
+  }, [account, page, notificationPage]);
 
   useEffect(() => {
     if (!account || page !== 'appointments') return undefined;
@@ -313,17 +336,6 @@ export default function PatientPortal() {
     }
   }
 
-  async function markAllRead() {
-    try {
-      await apiRequest('/portal/notifications/read-all', { method: 'POST', body: {} });
-      const response = await apiRequest('/portal/notifications');
-      setData((current) => ({ ...current, notifications: response.data }));
-      setMessage('Notifications marked as read.');
-    } catch (error) {
-      setMessage(error.message);
-    }
-  }
-
   async function markNotificationRead(id) {
     try {
       await apiRequest(`/portal/notifications/${id}/read`, { method: 'POST', body: {} });
@@ -350,6 +362,37 @@ export default function PatientPortal() {
     } catch (error) {
       setMessage(error.message);
     }
+  }
+
+  function followPortalNotification(link) {
+    let destination;
+    try {
+      destination = new URL(link, window.location.href);
+    } catch {
+      return false;
+    }
+    if (destination.origin !== window.location.origin) return false;
+    const appointmentId = destination.pathname.match(/^\/portal\/appointments\/(\d+)$/)?.[1];
+    const recordId = destination.pathname.match(/^\/portal\/records\/(\d+)$/)?.[1];
+    if (destination.pathname === '/portal/appointments/book') {
+      setSelectedAppointment(null);
+      setPage('book');
+    } else if (appointmentId) {
+      setPage('appointments');
+      viewAppointment(appointmentId);
+    } else if (recordId) {
+      setPage('records');
+      viewRecord(recordId);
+    } else if (destination.pathname === '/portal/appointments') {
+      setSelectedAppointment(null);
+      setPage('appointments');
+    } else if (destination.pathname === '/portal/records') {
+      setSelectedRecord(null);
+      setPage('records');
+    } else {
+      return false;
+    }
+    return true;
   }
 
   if (loading) return <main className="loading-screen">Connecting to the patient portal…</main>;
@@ -507,7 +550,21 @@ export default function PatientPortal() {
               </section>}
             </div>
             : <PortalRecords records={data.records || []} loading={recordsLoading} pagination={data.recordsPagination} onPageChange={setRecordPage} onView={viewRecord} />)}
-          {page === 'notifications' && <div className="table-card"><button className="secondary-button" onClick={markAllRead} type="button">Mark all read</button>{(data.notifications || []).map((item) => <article className="portal-notification" key={item.id}><strong>{item.title}</strong><p>{item.message}</p><small>{item.created_at} · {item.is_read ? 'Read' : 'Unread'}</small>{!item.is_read && <button className="page-button" onClick={() => markNotificationRead(item.id)} type="button">Mark read</button>}</article>)}</div>}
+          {page === 'notifications' && <div className="table-card">
+            {data.notifications?.length > 0 && <p className="portal-notification-note">Notifications are marked as read when you open this page.</p>}
+            {notificationsLoading
+              ? <div className="empty-state">Loading notifications…</div>
+              : data.notifications?.length
+                ? data.notifications.map((item) => <article className="portal-notification" key={item.id}>
+                  <strong>{item.title}</strong><p>{item.message}</p><small>{item.created_at} · {item.is_read ? 'Read' : 'Unread'}</small>
+                  {!item.is_read && <button className="page-button" onClick={() => markNotificationRead(item.id)} type="button">Mark read</button>}
+                  {item.link && item.link !== '#' && <a className="page-button" href={item.link} onClick={(event) => {
+                    if (followPortalNotification(item.link)) event.preventDefault();
+                  }}>View</a>}
+                </article>)
+                : <div className="empty-state">No notifications to display.</div>}
+            {data.notificationsPagination && <div className="table-footer"><span>{data.notificationsPagination.total} notifications · Page {data.notificationsPagination.current_page} of {data.notificationsPagination.last_page}</span><div><button className="page-button" disabled={data.notificationsPagination.current_page <= 1 || notificationsLoading} onClick={() => setNotificationPage(data.notificationsPagination.current_page - 1)} type="button">Previous</button><button className="page-button" disabled={data.notificationsPagination.current_page >= data.notificationsPagination.last_page || notificationsLoading} onClick={() => setNotificationPage(data.notificationsPagination.current_page + 1)} type="button">Next</button></div></div>}
+          </div>}
           {page === 'profile' && profile && <>
             <div className="profile-photo-card">
               <div className="profile-photo-image">{photoUrl(profile.photo)
