@@ -1408,6 +1408,32 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
             return false;
           }
         }}
+        onAppointmentAction={async (appointment, action, reason) => {
+          try {
+            if (action === 'delete') {
+              await apiRequest(`/appointments/${appointment.id}`, { method: 'DELETE' });
+              setDetailResource(null);
+              onMessage('Appointment deleted.');
+            } else {
+              await apiRequest(`/appointments/${appointment.id}/${action}`, {
+                method: 'POST',
+                body: reason === undefined ? {} : { reason },
+              });
+              const status = { approve: 'approved', reject: 'rejected', cancel: 'cancelled', complete: 'completed' }[action];
+              onMessage(`Appointment ${status}.`);
+            }
+            await load();
+            return true;
+          } catch (error) {
+            onMessage(error.message);
+            return false;
+          }
+        }}
+        onEditAppointment={(appointment) => {
+          setDetailResource(null);
+          setEditingRecord(appointment);
+          setFormOpen(true);
+        }}
         onBookAppointment={(patient) => {
           setDetailResource(null);
           onNavigate('appointments', {
@@ -1473,6 +1499,10 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         canCreateInvoice={['admin', 'accountant', 'receptionist'].includes(user.role)}
         canCreateDispense={['admin', 'doctor'].includes(user.role)}
         canBookAppointment={['admin', 'doctor', 'receptionist'].includes(user.role)}
+        canEditAppointment={kind === 'appointments'}
+        canApproveAppointment={['admin', 'receptionist', 'doctor'].includes(user.role)}
+        canCompleteAppointment={['admin', 'doctor'].includes(user.role)}
+        canDeleteAppointment={['admin', 'receptionist'].includes(user.role)}
       />}
     </section>
   );
@@ -1521,6 +1551,8 @@ function ResourceDetails({
   id,
   onClose,
   onPortalAccountAction,
+  onAppointmentAction,
+  onEditAppointment,
   onBookAppointment,
   onBookDoctorAppointment,
   onOpenRelated,
@@ -1532,10 +1564,17 @@ function ResourceDetails({
   canCreateInvoice,
   canCreateDispense,
   canBookAppointment,
+  canEditAppointment,
+  canApproveAppointment,
+  canCompleteAppointment,
+  canDeleteAppointment,
 }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [portalAccountActionPending, setPortalAccountActionPending] = useState(false);
+  const [appointmentAction, setAppointmentAction] = useState('');
+  const [appointmentActionPending, setAppointmentActionPending] = useState(false);
+  const [appointmentReason, setAppointmentReason] = useState('');
   const endpoint = {
     patients: `/patients/${id}`,
     doctors: `/doctors/${id}`,
@@ -1576,6 +1615,24 @@ function ResourceDetails({
       }
     }
     setPortalAccountActionPending(false);
+  }
+
+  async function handleAppointmentAction(action, reason) {
+    setAppointmentActionPending(true);
+    const succeeded = await onAppointmentAction(person, action, reason);
+    if (succeeded) {
+      setAppointmentAction('');
+      setAppointmentReason('');
+      if (action !== 'delete') {
+        try {
+          setResult(await apiRequest(endpoint));
+          setError('');
+        } catch (requestError) {
+          setError(requestError.message);
+        }
+      }
+    }
+    setAppointmentActionPending(false);
   }
 
   return (
@@ -1688,6 +1745,26 @@ function ResourceDetails({
             ['Reason', person.reason], ['Notes', person.notes],
             ['Rejection reason', person.rejection_reason], ['Cancellation reason', person.cancellation_reason],
           ]} />
+          {person.status !== 'completed' && <div className="form-actions">
+            {person.status === 'pending' && canApproveAppointment && <button className="primary-button" disabled={appointmentActionPending} onClick={() => handleAppointmentAction('approve')} type="button">Approve appointment</button>}
+            {canEditAppointment && ['pending', 'approved'].includes(person.status) && <button className="secondary-button" disabled={appointmentActionPending} onClick={() => onEditAppointment(person)} type="button">Edit appointment</button>}
+            {person.status === 'approved' && canCompleteAppointment && <button className="primary-button" disabled={appointmentActionPending} onClick={() => handleAppointmentAction('complete')} type="button">Mark completed</button>}
+            {person.status === 'pending' && <button className="secondary-button" disabled={appointmentActionPending} onClick={() => setAppointmentAction('reject')} type="button">Reject</button>}
+            {['pending', 'approved'].includes(person.status) && <button className="secondary-button" disabled={appointmentActionPending} onClick={() => setAppointmentAction('cancel')} type="button">Cancel appointment</button>}
+            {canDeleteAppointment && <button className="page-button" disabled={appointmentActionPending} onClick={() => { if (window.confirm(`Permanently delete appointment ${person.reference_no}?`)) handleAppointmentAction('delete'); }} type="button">Delete appointment</button>}
+          </div>}
+          {appointmentAction && <form className="form-stack" onSubmit={(event) => {
+            event.preventDefault();
+            handleAppointmentAction(appointmentAction, appointmentReason);
+          }}>
+            <label>{appointmentAction === 'reject' ? 'Reason for rejection' : 'Reason for cancellation'}
+              <textarea onChange={(event) => setAppointmentReason(event.target.value)} required={appointmentAction === 'reject'} rows="3" value={appointmentReason} />
+            </label>
+            <div className="form-actions">
+              <button className="secondary-button" disabled={appointmentActionPending} onClick={() => { setAppointmentAction(''); setAppointmentReason(''); }} type="button">Keep appointment</button>
+              <button className="primary-button" disabled={appointmentActionPending} type="submit">{appointmentActionPending ? 'Saving…' : appointmentAction === 'reject' ? 'Confirm rejection' : 'Confirm cancellation'}</button>
+            </div>
+          </form>}
           {person.status === 'completed' && (canCreateRecord || canCreateInvoice) && <div className="form-actions">
             {canCreateRecord && <button className="secondary-button" onClick={() => onCreateRecord(person)} type="button">Add medical record</button>}
             {canCreateInvoice && <button className="primary-button" onClick={() => onCreateInvoice(person)} type="button">Create invoice</button>}
