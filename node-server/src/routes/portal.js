@@ -569,6 +569,20 @@ async function dashboard(req, res, next) {
        ORDER BY mr.visit_date DESC LIMIT 3`,
       [patientId],
     );
+    const [doctors] = await pool.execute(
+      `SELECT d.id, d.name, d.photo, d.specialization, d.consultation_fee,
+              dep.name AS department_name
+       FROM (
+         SELECT doctor_id, MAX(appointment_date) AS last_appointment
+         FROM appointments
+         WHERE patient_id = ? AND deleted_at IS NULL
+         GROUP BY doctor_id
+       ) assigned
+       JOIN doctors d ON d.id = assigned.doctor_id
+       LEFT JOIN departments dep ON dep.id = d.department_id
+       ORDER BY assigned.last_appointment DESC LIMIT 3`,
+      [patientId],
+    );
     const [notifications] = await pool.execute(
       'SELECT COUNT(*) AS unread_count FROM patient_notifications WHERE account_id = ? AND is_read = 0',
       [accountId],
@@ -584,6 +598,7 @@ async function dashboard(req, res, next) {
       recent,
       stats: statsRows[0],
       records,
+      doctors,
       unread_notifications: Number(notifications[0].unread_count),
       announcements,
     });

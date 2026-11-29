@@ -1308,6 +1308,53 @@ tbody tr:last-child td {
   padding: 18px;
 }
 
+.portal-doctor-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e6eaf1;
+}
+
+.portal-doctor-summary:last-child,
+.portal-record-link:last-child {
+  border-bottom: 0;
+}
+
+.portal-doctor-summary img {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.portal-doctor-summary div {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+
+.portal-doctor-summary span,
+.portal-record-link span {
+  color: #65718a;
+  font-size: 0.8rem;
+}
+
+.portal-record-link {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid #e6eaf1;
+  background: transparent;
+  color: #17233c;
+  text-align: left;
+  cursor: pointer;
+}
+
 .profile-summary-card p {
   margin: 14px 0 0;
   color: var(--muted);

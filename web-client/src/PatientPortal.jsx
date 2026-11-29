@@ -448,11 +448,40 @@ export default function PatientPortal() {
           <div className="page-heading"><div><p className="eyebrow">MY CARE</p><h1>{sections.find((section) => section === page)?.replace(/^./, (letter) => letter.toUpperCase())}</h1></div></div>
           {page === 'overview' && <div>
             <div className="stat-grid">
-              <div className="stat-card"><span className="stat-label">Upcoming appointments</span><strong>{dashboard.stats?.upcoming ?? 0}</strong></div>
+              <div className="stat-card"><span className="stat-label">Upcoming appointments</span><strong>{dashboard.stats?.upcoming_count ?? 0}</strong></div>
               <div className="stat-card"><span className="stat-label">Completed appointments</span><strong>{dashboard.stats?.completed ?? 0}</strong></div>
+              <div className="stat-card"><span className="stat-label">Cancelled appointments</span><strong>{dashboard.stats?.cancelled ?? 0}</strong></div>
+              <div className="stat-card"><span className="stat-label">Total appointments</span><strong>{dashboard.stats?.total_appointments ?? 0}</strong></div>
               <div className="stat-card"><span className="stat-label">Unread notifications</span><strong>{dashboard.unread_notifications ?? 0}</strong></div>
             </div>
-            <h2>Next appointments</h2>            <PortalAppointmentList appointments={dashboard.upcoming || []} onCancel={requestCancellation} onView={viewAppointment} busy={busy} />
+            <h2>Next appointments</h2>
+            <PortalAppointmentList appointments={dashboard.upcoming || []} onCancel={requestCancellation} onView={viewAppointment} busy={busy} />
+            <div className="profile-summary-grid">
+              {dashboard.doctors?.length > 0 && <section className="table-card profile-summary-card">
+                <h2>My doctors</h2>
+                {dashboard.doctors.map((doctor) => <div className="portal-doctor-summary" key={doctor.id}>
+                  {photoUrl(doctor.photo) && <img alt="" src={photoUrl(doctor.photo)} />}
+                  <div><strong>Dr. {doctor.name}</strong><span>{doctor.specialization || '—'} · {doctor.department_name || '—'}</span></div>
+                  <button className="page-button" onClick={() => {
+                    setDepartmentId('');
+                    setBooking((current) => ({ ...current, doctor_id: String(doctor.id), appointment_date: '', appointment_time: '' }));
+                    setPage('book');
+                  }} type="button">Book</button>
+                </div>)}
+              </section>}
+              <section className="table-card profile-summary-card">
+                <h2>Recent records</h2>
+                {dashboard.records?.length
+                  ? dashboard.records.map((record) => <button className="portal-record-link" key={record.id} onClick={() => {
+                    setPage('records');
+                    viewRecord(record.id);
+                  }} type="button">
+                    <strong>{record.diagnosis || record.record_no}</strong>
+                    <span>Dr. {record.doctor_name} · {record.visit_date}</span>
+                  </button>)
+                  : <p>No records yet.</p>}
+              </section>
+            </div>
             {dashboard.announcements?.length > 0 && <div className="table-card"><h2>Clinic announcements</h2>{dashboard.announcements.map((item) => <p key={item.id}><strong>{item.title}</strong> — {item.body}</p>)}</div>}
           </div>}
           {page === 'appointments' && (selectedAppointment
