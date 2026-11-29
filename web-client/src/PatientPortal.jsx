@@ -101,14 +101,19 @@ export default function PatientPortal() {
     let active = true;
     setNotificationsLoading(true);
     const query = new URLSearchParams({ page: String(notificationPage), per_page: '15' });
-    apiRequest('/portal/notifications/read-all', { method: 'POST', body: {} })
-      .then(() => apiRequest(`/portal/notifications?${query}`))
-      .then((response) => {
+    apiRequest(`/portal/notifications?${query}`)
+      .then(async (response) => {
         if (active) {
           setData((current) => ({
             ...current,
             notifications: response.data,
             notificationsPagination: response,
+          }));
+        }
+        await apiRequest('/portal/notifications/read-all', { method: 'POST', body: {} });
+        if (active) {
+          setData((current) => ({
+            ...current,
             dashboard: current.dashboard
               ? { ...current.dashboard, unread_notifications: 0 }
               : current.dashboard,
@@ -606,13 +611,25 @@ export default function PatientPortal() {
             {notificationsLoading
               ? <div className="empty-state">Loading notifications…</div>
               : data.notifications?.length
-                ? data.notifications.map((item) => <article className="portal-notification" key={item.id}>
-                  <strong>{item.title}</strong><p>{item.message}</p><small>{item.created_at} · {item.is_read ? 'Read' : 'Unread'}</small>
-                  {!item.is_read && <button className="page-button" onClick={() => markNotificationRead(item.id)} type="button">Mark read</button>}
-                  {item.link && item.link !== '#' && <a className="page-button" href={item.link} onClick={(event) => {
-                    if (followPortalNotification(item.link)) event.preventDefault();
-                  }}>View</a>}
-                </article>)
+                ? data.notifications.map((item) => {
+                  const visual = portalNotificationVisual(item);
+                  const unread = Number(item.is_read) !== 1;
+                  return (
+                    <article className={`portal-notification ${unread ? 'portal-notification--unread' : ''}`} key={item.id}>
+                      <span aria-hidden="true" className="portal-notification-icon" style={{ backgroundColor: `${visual.color}1a`, color: visual.color }}>{visual.icon}</span>
+                      <div className="portal-notification-content">
+                        {item.title && <strong>{item.title}</strong>}
+                        <p>{item.message}</p>
+                        <small>{formatPortalTimeAgo(item.created_at)} · {unread ? 'Unread' : 'Read'}{unread && <span aria-label="Unread" className="portal-notification-unread-dot" />}
+                        </small>
+                        {unread && <button className="page-button" onClick={() => markNotificationRead(item.id)} type="button">Mark read</button>}
+                        {item.link && item.link !== '#' && <a className="page-button" href={item.link} onClick={(event) => {
+                          if (followPortalNotification(item.link)) event.preventDefault();
+                        }}>View</a>}
+                      </div>
+                    </article>
+                  );
+                })
                 : <div className="empty-state">No notifications to display.</div>}
             {data.notificationsPagination && <div className="table-footer"><span>{data.notificationsPagination.total} notifications · Page {data.notificationsPagination.current_page} of {data.notificationsPagination.last_page}</span><div><button className="page-button" disabled={data.notificationsPagination.current_page <= 1 || notificationsLoading} onClick={() => setNotificationPage(data.notificationsPagination.current_page - 1)} type="button">Previous</button><button className="page-button" disabled={data.notificationsPagination.current_page >= data.notificationsPagination.last_page || notificationsLoading} onClick={() => setNotificationPage(data.notificationsPagination.current_page + 1)} type="button">Next</button></div></div>}
           </div>}
@@ -742,6 +759,39 @@ function formatPortalTime(value) {
 
 function formatPortalLabel(value) {
   return String(value || '').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) || '—';
+}
+
+function formatPortalTimeAgo(value) {
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return '—';
+  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (seconds < 60) return 'just now';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} minutes ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} hours ago`;
+  if (seconds < 604800) return `${Math.floor(seconds / 86400)} days ago`;
+  if (seconds < 2592000) return `${Math.floor(seconds / 604800)} weeks ago`;
+  if (seconds < 31536000) return `${Math.floor(seconds / 2592000)} months ago`;
+  return `${Math.floor(seconds / 31536000)} years ago`;
+}
+
+function portalNotificationVisual(notification) {
+  const byType = {
+    appointment_booked: { icon: '◷', color: '#0ea5e9' },
+    appointment_cancelled: { icon: '×', color: '#ef4444' },
+    appointment_reminder: { icon: '◴', color: '#f59e0b' },
+    portal_registration: { icon: '♙', color: '#10b981' },
+    announcement: { icon: '▤', color: '#6366f1' },
+  };
+  const icons = {
+    'calendar-check': '◷',
+    'x-circle': '×',
+    alarm: '◴',
+    'person-plus': '♙',
+    megaphone: '▤',
+    bell: '♢',
+  };
+  const visual = byType[notification.type] || { icon: '♢', color: '#0ea5e9' };
+  return { color: visual.color, icon: icons[notification.icon] || visual.icon };
 }
 
 function dateInputValue(date) {
