@@ -346,12 +346,48 @@ const resources = {
     columns: [
       ['created_at', 'Date'],
       ['title', 'Notification'],
+      ['message', 'Message'],
       ['type', 'Type'],
       ['is_read', 'Read'],
     ],
     actions: true,
   },
 };
+
+function getNotificationDestination(link) {
+  if (typeof link !== 'string' || !link.trim()) return null;
+  try {
+    const url = new URL(link, window.location.origin);
+    if (url.origin !== window.location.origin) return null;
+    const segments = url.pathname.split('/').filter(Boolean);
+    const routes = {
+      appointments: { page: 'appointments', kind: 'appointments' },
+      patients: { page: 'patients', kind: 'patients' },
+      doctors: { page: 'doctors', kind: 'doctors' },
+      records: { page: 'records', kind: 'records' },
+      'medical-records': { page: 'records', kind: 'records' },
+      billing: { page: 'billing', invoice: true },
+      invoices: { page: 'billing', invoice: true },
+      pharmacy: { page: 'pharmacy' },
+      users: { page: 'users' },
+    };
+    const routeIndex = segments.findIndex((segment) => routes[segment]);
+    if (routeIndex < 0) return null;
+    const route = routes[segments[routeIndex]];
+    const candidate = segments[routeIndex + 1] === 'show' || segments[routeIndex + 1] === 'invoice'
+      ? segments[routeIndex + 2]
+      : segments[routeIndex + 1];
+    const id = /^\d+$/.test(candidate || '') ? candidate : null;
+    const detail = id && route.kind
+      ? { kind: route.kind, id }
+      : id && route.invoice
+        ? { type: 'invoice', id }
+        : null;
+    return { page: route.page, detail };
+  } catch {
+    return null;
+  }
+}
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -417,9 +453,11 @@ export default function App() {
     }
   }
 
-  function navigateToPage(page, initialFormValues = null) {
+  function navigateToPage(page, initialFormValues = null, initialDetail = null) {
     setActivePage(page);
-    setFormLaunch(initialFormValues ? { page, values: initialFormValues } : null);
+    setFormLaunch(initialFormValues || initialDetail
+      ? { page, values: initialFormValues, detail: initialDetail }
+      : null);
     setMessage('');
   }
 
@@ -501,6 +539,7 @@ export default function App() {
                   kind={activePage}
                   user={user}
                   initialFormValues={formLaunch?.page === activePage ? formLaunch.values : null}
+                  initialDetail={formLaunch?.page === activePage ? formLaunch.detail : null}
                   onClearFormLaunch={() => setFormLaunch(null)}
                   onNavigate={navigateToPage}
                   onMessage={setMessage}
@@ -964,7 +1003,7 @@ function localDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavigate, onMessage }) {
+function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFormLaunch, onNavigate, onMessage }) {
   const resource = resources[kind];
   const [data, setData] = useState({ data: [], total: 0, current_page: 1, last_page: 1 });
   const [search, setSearch] = useState('');
@@ -998,10 +1037,10 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
   const [paymentInvoice, setPaymentInvoice] = useState(null);
   const [scheduleDoctor, setScheduleDoctor] = useState(null);
   const [stockMedicine, setStockMedicine] = useState(null);
-  const [invoiceId, setInvoiceId] = useState(null);
+  const [invoiceId, setInvoiceId] = useState(initialDetail?.type === 'invoice' ? initialDetail.id : null);
   const [invoiceDetailsVersion, setInvoiceDetailsVersion] = useState(0);
   const [patientCard, setPatientCard] = useState(null);
-  const [detailResource, setDetailResource] = useState(null);
+  const [detailResource, setDetailResource] = useState(initialDetail?.kind ? initialDetail : null);
   const [doctorDepartments, setDoctorDepartments] = useState([]);
   const [medicineCategories, setMedicineCategories] = useState([]);
   const [userRoles, setUserRoles] = useState([]);
@@ -1362,9 +1401,9 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                 ? <tr><td className="empty-state" colSpan={resource.columns.length + Number(Boolean(hasActions))}>Loading records…</td></tr>
                 : data.data.length
                   ? data.data.map((record) => (
-                    <tr key={record.id}>
+                    <tr className={kind === 'notifications' && Number(record.is_read) !== 1 ? 'notification-row--unread' : ''} key={record.id}>
                       {resource.columns.map(([field]) => (
-                        <td key={field}>{field === 'status' || field === 'payment_status'
+                        <td className={kind === 'notifications' && field === 'message' ? 'notification-message' : undefined} key={field}>{field === 'status' || field === 'payment_status'
                           ? <span className={`badge badge--${record[field]}`}>{String(record[field] || '—').replace('_', ' ')}
                           </span>
                           : kind === 'billing' && field === 'patient_name' ? <>{record[field] || '—'}<small className="table-subtext">{record.patient_phone || ''}</small></>
@@ -1372,7 +1411,10 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                               : kind === 'billing' && field === 'created_at' ? String(record[field] || '').slice(0, 10) || '—'
                                 : field === 'days_left' ? <span className={`badge badge--${Number(record[field]) <= 7 ? 'cancelled' : Number(record[field]) <= 30 ? 'pending' : 'active'}`}>{record[field]} days</span>
                             : field === 'is_published' ? <span className={`badge badge--${Number(record[field]) === 1 ? 'active' : 'inactive'}`}>{Number(record[field]) === 1 ? 'Published' : 'Draft'}</span>
-                            : field === 'is_read' ? (record[field] ? 'Yes' : 'No')
+                            : kind === 'notifications' && field === 'title' ? <><span aria-hidden="true" className="notification-title-icon">{navIcon('notifications')}</span> {record[field] || 'Notification'} {Number(record.is_read) !== 1 && <span className="badge badge--pending">New</span>}</>
+                              : kind === 'notifications' && field === 'is_read' ? <span className={`badge badge--${Number(record[field]) === 1 ? 'active' : 'pending'}`}>{Number(record[field]) === 1 ? 'Read' : 'Unread'}</span>
+                                : kind === 'notifications' && field === 'created_at' ? (record[field] ? new Date(record[field]).toLocaleString() : '—')
+                                  : field === 'is_read' ? (record[field] ? 'Yes' : 'No')
                               : field === 'last_login_at' ? (record[field] ? new Date(record[field]).toLocaleString() : 'Never')
                                 : record[field] || '—'}</td>
                       ))}
@@ -1384,7 +1426,15 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
                         {['patients', 'doctors', 'records', 'appointments', 'portalAccounts'].includes(kind)
                           && <button className="page-button" onClick={() => setDetailResource({ kind, id: record.id })} type="button">Details</button>}
                         {kind === 'patients' && ['admin', 'receptionist'].includes(user.role) && <button className="page-button" onClick={() => setPatientCard(record)} type="button">Print card</button>}
-                        {kind === 'notifications' && <button className="page-button" disabled={Boolean(record.is_read)} onClick={() => runAction(record, 'read')} type="button">{record.is_read ? 'Read' : 'Mark read'}</button>}
+                        {kind === 'notifications' && (() => {
+                          const destination = getNotificationDestination(record.link);
+                          const target = destination && navigation.find((item) => item.id === destination.page);
+                          const canOpenTarget = target && (!target.roles.length || target.roles.includes(user.role));
+                          return canOpenTarget
+                            ? <button className="page-button" onClick={() => onNavigate(destination.page, null, destination.detail)} type="button">View</button>
+                            : null;
+                        })()}
+                        {kind === 'notifications' && <button className="page-button" disabled={Number(record.is_read) === 1} onClick={() => runAction(record, 'read')} type="button">{Number(record.is_read) === 1 ? 'Read' : 'Mark read'}</button>}
                         {kind === 'users' && <button className="page-button" disabled={Number(record.id) === Number(user.id)} onClick={() => runAction(record, 'toggle')} type="button">{Number(record.id) === Number(user.id) ? 'Current account' : record.status === 'active' ? 'Deactivate' : 'Activate'}</button>}
                         {['pharmacy', 'stock', 'expiry'].includes(kind) && <button className="page-button" onClick={() => setStockMedicine(record)} type="button">Adjust stock</button>}
                         {kind === 'doctors' && <button className="page-button" onClick={() => setScheduleDoctor(record)} type="button">Schedule</button>}

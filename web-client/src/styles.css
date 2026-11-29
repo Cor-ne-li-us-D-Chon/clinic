@@ -919,6 +919,23 @@ tbody tr:last-child td {
   border-bottom: 0;
 }
 
+.notification-row--unread td {
+  background: #f5f8ff;
+}
+
+.notification-title-icon {
+  display: inline-block;
+  margin-right: 5px;
+  color: #566ed1;
+}
+
+.notification-message {
+  min-width: 260px;
+  max-width: 480px;
+  white-space: normal;
+  line-height: 1.45;
+}
+
 .empty-state {
   height: 120px;
   color: #8a95a8;
