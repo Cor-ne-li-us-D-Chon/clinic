@@ -23,6 +23,9 @@ export default function PatientPortal() {
   const [selectedAppointment, setSelectedAppointment] = useState(null);
   const [cancellingAppointment, setCancellingAppointment] = useState(null);
   const [cancellationReason, setCancellationReason] = useState('');
+  const [appointmentStatus, setAppointmentStatus] = useState('');
+  const [appointmentPage, setAppointmentPage] = useState(1);
+  const [appointmentsLoading, setAppointmentsLoading] = useState(false);
   const [passwords, setPasswords] = useState({ current_password: '', new_password: '', new_password_confirmation: '' });
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -51,7 +54,7 @@ export default function PatientPortal() {
     const request = page === 'overview'
       ? apiRequest('/portal/dashboard').then((response) => ({ dashboard: response }))
       : page === 'appointments'
-        ? apiRequest('/portal/appointments').then((response) => ({ appointments: response.data }))
+        ? Promise.resolve({})
         : page === 'records'
           ? apiRequest('/portal/records').then((response) => ({ records: response.data }))
           : page === 'notifications'
@@ -68,6 +71,27 @@ export default function PatientPortal() {
     }
     return () => { active = false; };
   }, [account, page]);
+
+  useEffect(() => {
+    if (!account || page !== 'appointments') return undefined;
+    let active = true;
+    setAppointmentsLoading(true);
+    const query = new URLSearchParams({ page: String(appointmentPage), per_page: '10' });
+    if (appointmentStatus) query.set('status', appointmentStatus);
+    apiRequest(`/portal/appointments?${query}`)
+      .then((response) => {
+        if (active) {
+          setData((current) => ({
+            ...current,
+            appointments: response.data,
+            appointmentPagination: response,
+          }));
+        }
+      })
+      .catch((error) => { if (active) setMessage(error.message); })
+      .finally(() => { if (active) setAppointmentsLoading(false); });
+    return () => { active = false; };
+  }, [account, page, appointmentPage, appointmentStatus]);
 
   useEffect(() => {
     if (!account || page !== 'book') return undefined;
@@ -160,6 +184,8 @@ export default function PatientPortal() {
       setMessage('Appointment request submitted.');
       setBooking({ doctor_id: '', appointment_date: '', appointment_time: '', type: 'consultation', reason: '' });
       setSelectedAppointment(null);
+      setAppointmentStatus('');
+      setAppointmentPage(1);
       setPage('appointments');
     } catch (error) {
       setMessage(error.message);
@@ -181,10 +207,11 @@ export default function PatientPortal() {
         method: 'POST',
         body: { cancellation_reason: cancellationReason },
       });
-      const response = await apiRequest('/portal/appointments');
+      const response = await apiRequest('/portal/appointments?page=1&per_page=10');
       setData((current) => ({
         ...current,
         appointments: response.data,
+        appointmentPagination: response,
         dashboard: current.dashboard
           ? {
             ...current.dashboard,
@@ -204,6 +231,8 @@ export default function PatientPortal() {
         : current);
       setCancellingAppointment(null);
       setCancellationReason('');
+      setAppointmentStatus('');
+      setAppointmentPage(1);
       setMessage('Appointment cancelled.');
     } catch (error) {
       setMessage(error.message);
@@ -388,7 +417,11 @@ export default function PatientPortal() {
               {['pending', 'approved'].includes(selectedAppointment.appointment?.status)
                 && <button className="secondary-button" onClick={() => requestCancellation(selectedAppointment.appointment)} type="button">Cancel appointment</button>}
             </div>
-            : <><button className="primary-button" onClick={() => setPage('book')} type="button">Book appointment</button><PortalAppointmentList appointments={data.appointments || []} onCancel={requestCancellation} onView={viewAppointment} busy={busy} /></>)}
+            : <>
+              <button className="primary-button" onClick={() => setPage('book')} type="button">Book appointment</button>
+              <div className="table-toolbar report-filters portal-appointment-filter"><label>Status<select value={appointmentStatus} onChange={(event) => { setAppointmentStatus(event.target.value); setAppointmentPage(1); }}><option value="">All statuses</option>{['pending', 'approved', 'completed', 'cancelled', 'rejected', 'no_show'].map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select></label></div>
+              <PortalAppointmentList appointments={data.appointments || []} loading={appointmentsLoading} pagination={data.appointmentPagination} onPageChange={setAppointmentPage} onCancel={requestCancellation} onView={viewAppointment} busy={busy} />
+            </>)}
           {page === 'book' && <form className="table-card form-stack portal-form" onSubmit={bookAppointment}>
             <label>Department<select disabled={doctorsLoading} value={departmentId} onChange={(event) => { setDepartmentId(event.target.value); setBooking((current) => ({ ...current, doctor_id: '', appointment_date: '', appointment_time: '' })); setMessage(''); }}><option value="">All departments</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name} ({department.doctor_count})</option>)}</select></label>
             <label>Doctor<select disabled={doctorsLoading} required value={booking.doctor_id} onChange={(event) => setBooking((current) => ({ ...current, doctor_id: event.target.value, appointment_date: '', appointment_time: '' }))}><option value="">{doctorsLoading ? 'Loading doctors…' : 'Select doctor…'}</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.name} · {doctor.specialization || 'General'}</option>)}</select></label>
@@ -483,9 +516,13 @@ export default function PatientPortal() {
   );
 }
 
-function PortalAppointmentList({ appointments, onCancel, onView, busy }) {
+function PortalAppointmentList({ appointments, onCancel, onView, busy, loading = false, pagination, onPageChange }) {
+  if (loading) return <div className="table-card empty-state">Loading appointments…</div>;
   if (!appointments.length) return <div className="table-card empty-state">No appointments to display.</div>;
-  return <div className="table-card table-scroll"><table><thead><tr><th>Date</th><th>Time</th><th>Doctor</th><th>Department</th><th>Status</th><th /></tr></thead><tbody>{appointments.map((item) => <tr key={item.id}><td>{item.appointment_date}</td><td>{item.appointment_time}</td><td>{item.doctor_name || '—'}</td><td>{item.department_name || '—'}</td><td>{item.status}</td><td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button>{['pending', 'approved'].includes(item.status) && <button className="page-button" disabled={busy} onClick={() => onCancel(item)} type="button">Cancel</button>}</td></tr>)}</tbody></table></div>;
+  return <div className="table-card">
+    <div className="table-scroll"><table><thead><tr><th>Date</th><th>Time</th><th>Doctor</th><th>Department</th><th>Status</th><th /></tr></thead><tbody>{appointments.map((item) => <tr key={item.id}><td>{item.appointment_date}</td><td>{item.appointment_time}</td><td>{item.doctor_name || '—'}</td><td>{item.department_name || '—'}</td><td>{item.status}</td><td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button>{['pending', 'approved'].includes(item.status) && <button className="page-button" disabled={busy} onClick={() => onCancel(item)} type="button">Cancel</button>}</td></tr>)}</tbody></table></div>
+    {pagination && <div className="table-footer"><span>{pagination.total} appointments · Page {pagination.current_page} of {pagination.last_page}</span><div><button className="page-button" disabled={pagination.current_page <= 1} onClick={() => onPageChange(pagination.current_page - 1)} type="button">Previous</button><button className="page-button" disabled={pagination.current_page >= pagination.last_page} onClick={() => onPageChange(pagination.current_page + 1)} type="button">Next</button></div></div>}
+  </div>;
 }
 
 function PortalRecords({ records, onView }) {
