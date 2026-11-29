@@ -258,14 +258,11 @@ const resources = {
     ],
     fields: [
       { name: 'patient_id', label: 'Patient', type: 'patients', required: true },
-      { name: 'description', label: 'Item description', required: true },
-      { name: 'item_type', label: 'Item type', type: 'select', required: true, options: ['consultation', 'medicine', 'lab_test', 'procedure', 'other'], initial: 'consultation' },
-      { name: 'quantity', label: 'Quantity', type: 'number', required: true, initial: '1' },
-      { name: 'unit_price', label: 'Unit price', type: 'number', required: true, initial: '0' },
       { name: 'discount_type', label: 'Discount', type: 'select', options: ['fixed', 'percent'] },
       { name: 'discount_value', label: 'Discount amount', type: 'number', initial: '0' },
       { name: 'tax_rate', label: 'Tax rate (%)', type: 'number', initial: '0' },
       { name: 'due_date', label: 'Due date', type: 'date' },
+      { name: 'notes', label: 'Notes', type: 'textarea' },
     ],
     actions: true,
     canCreate: true,
@@ -1095,16 +1092,12 @@ function ResourcePage({ kind, user, initialFormValues, onClearFormLaunch, onNavi
         ? {
           patient_id: values.patient_id,
           appointment_id: values.appointment_id || null,
-          items: [{
-            description: values.description,
-            item_type: values.item_type,
-            quantity: values.quantity,
-            unit_price: values.unit_price,
-          }],
+          items: values.items,
           discount_type: values.discount_type || null,
           discount_value: values.discount_value || 0,
           tax_rate: values.tax_rate || 0,
           due_date: values.due_date || null,
+          notes: values.notes || null,
         }
         : kind === 'doctors'
           ? {
@@ -1954,12 +1947,30 @@ function ResourceForm({ kind, resource, user, initialRecord, prefillValues, onCl
     initialValues.appointment_id = String(prefillValues.appointment_id);
   }
   const [values, setValues] = useState(initialValues);
+  const [invoiceItems, setInvoiceItems] = useState([{
+    item_type: prefillValues?.item_type || 'consultation',
+    description: prefillValues?.description || '',
+    quantity: prefillValues?.quantity || '1',
+    unit_price: prefillValues?.unit_price || '0',
+  }]);
   const [photoFile, setPhotoFile] = useState(null);
   const [options, setOptions] = useState({ doctors: [], roles: [], categories: [], departments: [], doctorUsers: [] });
   const [appointmentSlots, setAppointmentSlots] = useState([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const invoiceSubtotal = invoiceItems.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unit_price) || 0), 0);
+  const invoiceDiscount = values.discount_type === 'percent'
+    ? invoiceSubtotal * (Number(values.discount_value) || 0) / 100
+    : values.discount_type === 'fixed' ? Number(values.discount_value) || 0 : 0;
+  const invoiceTax = Math.max(0, invoiceSubtotal - invoiceDiscount) * (Number(values.tax_rate) || 0) / 100;
+  const invoiceTotal = Math.max(0, invoiceSubtotal - invoiceDiscount) + invoiceTax;
+
+  function updateInvoiceItem(index, field, value) {
+    setInvoiceItems((current) => current.map((item, itemIndex) => (
+      itemIndex === index ? { ...item, [field]: value } : item
+    )));
+  }
 
   useEffect(() => {
     const needsDoctors = resource.fields.some((field) => field.type === 'doctors');
@@ -2032,7 +2043,7 @@ function ResourceForm({ kind, resource, user, initialRecord, prefillValues, onCl
       if (kind === 'appointments' && !appointmentSlots.some((slot) => slot.time === values.appointment_time)) {
         throw new Error('Select an available appointment time.');
       }
-      await onSubmit(values, photoFile);
+      await onSubmit(kind === 'billing' ? { ...values, items: invoiceItems } : values, photoFile);
     } catch (submitError) {
       setError(submitError.message);
     } finally {
@@ -2043,7 +2054,7 @@ function ResourceForm({ kind, resource, user, initialRecord, prefillValues, onCl
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section aria-labelledby="form-title" aria-modal="true" className="modal" role="dialog">
-        <div className="modal-heading"><div><p className="eyebrow">NEW RECORD</p><h2 id="form-title">Add {kind === 'appointments' ? 'appointment' : kind.slice(0, -1)}</h2></div><button className="icon-button" onClick={onClose} type="button" aria-label="Close">×</button></div>
+        <div className="modal-heading"><div><p className="eyebrow">NEW RECORD</p><h2 id="form-title">{kind === 'billing' ? 'New invoice' : `Add ${kind === 'appointments' ? 'appointment' : kind.slice(0, -1)}`}</h2></div><button className="icon-button" onClick={onClose} type="button" aria-label="Close">×</button></div>
         <form className="form-stack" onSubmit={submit}>
           <div className="form-grid">
             {resource.fields.filter((field) => !(kind === 'pharmacy' && initialRecord && field.name === 'quantity_in_stock')
@@ -2076,8 +2087,26 @@ function ResourceForm({ kind, resource, user, initialRecord, prefillValues, onCl
             {kind === 'users' && initialRecord?.photo && photoUrl(initialRecord.photo) && <div className="form-field form-field--wide"><span>Current photo</span><img alt={`${initialRecord.name} profile`} className="user-photo-preview" src={photoUrl(initialRecord.photo)} /></div>}
             {['patients', 'doctors', 'users'].includes(kind) && <label className="form-field form-field--wide">Photo (optional){kind === 'users' && <small>Maximum 2 MB.</small>}<input accept="image/jpeg,image/png,image/gif,image/webp" onChange={(event) => setPhotoFile(event.target.files?.[0] || null)} type="file" /></label>}
           </div>
+          {kind === 'billing' && <section className="invoice-items-editor">
+            <div className="dashboard-panel-heading"><h3>Invoice items</h3><button className="page-button" onClick={() => setInvoiceItems((current) => [...current, { item_type: 'other', description: '', quantity: '1', unit_price: '0' }])} type="button">Add item</button></div>
+            <div className="table-scroll"><table className="invoice-items-table">
+              <thead><tr><th>Type</th><th>Description</th><th>Qty</th><th>Unit price</th><th>Total</th><th>Actions</th></tr></thead>
+              <tbody>{invoiceItems.map((item, index) => <tr key={index}>
+                <td><select aria-label={`Item ${index + 1} type`} onChange={(event) => updateInvoiceItem(index, 'item_type', event.target.value)} value={item.item_type}>
+                  {['consultation', 'medicine', 'lab_test', 'procedure', 'other'].map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}
+                </select></td>
+                <td><input aria-label={`Item ${index + 1} description`} maxLength="255" onChange={(event) => updateInvoiceItem(index, 'description', event.target.value)} required value={item.description} /></td>
+                <td><input aria-label={`Item ${index + 1} quantity`} min="0.01" onChange={(event) => updateInvoiceItem(index, 'quantity', event.target.value)} required step="0.01" type="number" value={item.quantity} /></td>
+                <td><input aria-label={`Item ${index + 1} unit price`} min="0" onChange={(event) => updateInvoiceItem(index, 'unit_price', event.target.value)} required step="0.01" type="number" value={item.unit_price} /></td>
+                <td>{formatCurrency((Number(item.quantity) || 0) * (Number(item.unit_price) || 0))}</td>
+                <td><button aria-label={`Remove item ${index + 1}`} className="page-button" disabled={invoiceItems.length === 1} onClick={() => setInvoiceItems((current) => current.filter((_, itemIndex) => itemIndex !== index))} type="button">Remove</button></td>
+              </tr>)}</tbody>
+              <tfoot><tr><th colSpan="4">Subtotal</th><td>{formatCurrency(invoiceSubtotal)}</td><td /></tr></tfoot>
+            </table></div>
+            <p className="invoice-total-summary">Discount: -{formatCurrency(Math.min(invoiceDiscount, invoiceSubtotal))} · Tax: {formatCurrency(invoiceTax)} · <strong>Total: {formatCurrency(invoiceTotal)}</strong></p>
+          </section>}
           {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="form-actions"><button className="secondary-button" onClick={onClose} type="button">Cancel</button><button className="primary-button" disabled={busy || slotsLoading} type="submit">{busy ? 'Saving…' : 'Save record'}</button></div>
+          <div className="form-actions"><button className="secondary-button" onClick={onClose} type="button">Cancel</button><button className="primary-button" disabled={busy || slotsLoading} type="submit">{busy ? 'Saving…' : kind === 'billing' ? 'Create invoice' : 'Save record'}</button></div>
         </form>
       </section>
     </div>
