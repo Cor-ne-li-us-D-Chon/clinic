@@ -425,6 +425,7 @@ export default function PatientPortal() {
 
   const dashboard = data.dashboard || {};
   const selectedDoctor = doctors.find((doctor) => Number(doctor.id) === Number(booking.doctor_id));
+  const vitalSigns = parsePortalVitalSigns(selectedRecord?.record?.vital_signs);
   const minimumBookingDate = dateInputValue(new Date());
   const maxDate = new Date();
   maxDate.setMonth(maxDate.getMonth() + 3);
@@ -567,7 +568,19 @@ export default function PatientPortal() {
                   ['Follow-up notes', selectedRecord.record?.follow_up_notes],
                 ].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
               </section>
-              {selectedRecord.record?.vital_signs && <section className="detail-section"><h3>Vital signs</h3><pre>{typeof selectedRecord.record.vital_signs === 'string' ? selectedRecord.record.vital_signs : JSON.stringify(selectedRecord.record.vital_signs, null, 2)}</pre></section>}
+              {Object.keys(vitalSigns).length > 0 && <section className="detail-section"><h3>Vital signs</h3>
+                <dl>{Object.entries(vitalSigns).map(([field, value]) => <div key={field}>
+                  <dt>{({
+                    bp: 'Blood pressure',
+                    temp: 'Temperature (°C)',
+                    pulse: 'Pulse (bpm)',
+                    weight: 'Weight (kg)',
+                    height: 'Height (cm)',
+                    raw_value: 'Recorded values',
+                  })[field] || field.replaceAll('_', ' ')}</dt>
+                  <dd>{String(value)}</dd>
+                </div>)}</dl>
+              </section>}
               {selectedRecord.prescriptions?.length > 0 && <section className="detail-section">
                 <h3>Prescriptions</h3>
                 <div className="table-scroll"><table><thead><tr><th>Medicine</th><th>Form</th><th>Dosage</th><th>Qty</th><th>Instructions</th></tr></thead><tbody>
@@ -677,9 +690,28 @@ function PortalRecords({ records, onView, loading = false, pagination, onPageCha
   if (loading) return <div className="table-card empty-state">Loading medical records…</div>;
   if (!records.length) return <div className="table-card empty-state">No medical records are available.</div>;
   return <div className="table-card">
-    <div className="table-scroll"><table><thead><tr><th>Date</th><th>Record</th><th>Doctor</th><th>Department</th><th>Diagnosis</th><th /></tr></thead><tbody>{records.map((item) => <tr key={item.id}><td>{item.visit_date}</td><td>{item.record_no}</td><td>{item.doctor_name}</td><td>{item.department_name || '—'}</td><td>{item.diagnosis || '—'}</td><td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button></td></tr>)}</tbody></table></div>
+    <div className="table-scroll"><table><thead><tr><th>Record #</th><th>Doctor</th><th>Visit date</th><th>Diagnosis</th><th>View</th></tr></thead><tbody>{records.map((item) => <tr key={item.id}>
+      <td><code>{item.record_no}</code></td>
+      <td>{item.doctor_name}<small className="table-cell-secondary">{item.specialization || ''}</small></td>
+      <td>{String(item.visit_date).slice(0, 10)}</td>
+      <td>{item.diagnosis || '—'}</td>
+      <td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button></td>
+    </tr>)}</tbody></table></div>
     {pagination && <div className="table-footer"><span>{pagination.total} records · Page {pagination.current_page} of {pagination.last_page}</span><div><button className="page-button" disabled={pagination.current_page <= 1} onClick={() => onPageChange(pagination.current_page - 1)} type="button">Previous</button><button className="page-button" disabled={pagination.current_page >= pagination.last_page} onClick={() => onPageChange(pagination.current_page + 1)} type="button">Next</button></div></div>}
   </div>;
+}
+
+function parsePortalVitalSigns(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  if (typeof value !== 'string' || !value.trim()) return {};
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed
+      : { raw_value: value };
+  } catch {
+    return { raw_value: value };
+  }
 }
 
 function dateInputValue(date) {
