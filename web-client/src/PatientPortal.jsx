@@ -109,6 +109,9 @@ export default function PatientPortal() {
             ...current,
             notifications: response.data,
             notificationsPagination: response,
+            dashboard: current.dashboard
+              ? { ...current.dashboard, unread_notifications: 0 }
+              : current.dashboard,
           }));
         }
       })
