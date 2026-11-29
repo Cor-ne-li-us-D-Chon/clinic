@@ -1684,7 +1684,8 @@ tbody tr:last-child td {
   color: #fff;
 }
 
-.portal-appointment-empty {
+.portal-appointment-empty,
+.portal-record-empty {
   display: grid;
   height: auto;
   min-height: 190px;
@@ -1695,16 +1696,20 @@ tbody tr:last-child td {
 }
 
 .portal-appointment-empty h3,
-.portal-appointment-empty p {
+.portal-appointment-empty p,
+.portal-record-empty h3,
+.portal-record-empty p {
   margin: 0;
 }
 
-.portal-appointment-empty h3 {
+.portal-appointment-empty h3,
+.portal-record-empty h3 {
   color: #17233c;
   font-size: 1rem;
 }
 
-.portal-appointment-empty p {
+.portal-appointment-empty p,
+.portal-record-empty p {
   color: #647087;
 }
 

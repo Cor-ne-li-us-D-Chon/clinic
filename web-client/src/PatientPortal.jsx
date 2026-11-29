@@ -556,11 +556,11 @@ export default function PatientPortal() {
           {page === 'records' && (selectedRecord
             ? <div className="table-card portal-form">
               <div className="form-actions"><button className="secondary-button" onClick={() => setSelectedRecord(null)} type="button">Back to records</button><button className="secondary-button" onClick={() => window.print()} type="button">Print record</button></div>
-              <h2>{selectedRecord.record?.record_no} · {selectedRecord.record?.visit_date}</h2>
+              <h2>{selectedRecord.record?.record_no} · {formatPortalDate(selectedRecord.record?.visit_date)}</h2>
               <section className="detail-section">
                 <h3>Visit information</h3>
                 <dl>
-                  <div><dt>Doctor</dt><dd>{selectedRecord.record?.doctor_name || '—'}</dd></div>
+                  <div><dt>Doctor</dt><dd>Dr. {selectedRecord.record?.doctor_name || '—'}</dd></div>
                   <div><dt>Specialization</dt><dd>{selectedRecord.record?.specialization || '—'}</dd></div>
                   <div><dt>Department</dt><dd>{selectedRecord.record?.department_name || '—'}</dd></div>
                   {selectedRecord.record?.appointment_reference && <div><dt>Appointment</dt><dd>{selectedRecord.record.appointment_reference}</dd></div>}
@@ -575,7 +575,7 @@ export default function PatientPortal() {
                   ['Diagnosis code', selectedRecord.record?.diagnosis_code],
                   ['Treatment', selectedRecord.record?.treatment],
                   ['Clinical notes', selectedRecord.record?.clinical_notes],
-                  ['Follow-up date', selectedRecord.record?.follow_up_date],
+                  ['Follow-up date', selectedRecord.record?.follow_up_date ? formatPortalDate(selectedRecord.record.follow_up_date) : null],
                   ['Follow-up notes', selectedRecord.record?.follow_up_notes],
                 ].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
               </section>
@@ -715,13 +715,16 @@ function PortalAppointmentList({ appointments, onCancel, onView, onBook, busy, l
 
 function PortalRecords({ records, onView, loading = false, pagination, onPageChange }) {
   if (loading) return <div className="table-card empty-state">Loading medical records…</div>;
-  if (!records.length) return <div className="table-card empty-state">No medical records are available.</div>;
+  if (!records.length) return <div className="table-card empty-state portal-record-empty">
+    <h3>No medical records yet</h3>
+    <p>Your medical records will appear here after your consultations.</p>
+  </div>;
   return <div className="table-card">
     <div className="table-scroll"><table><thead><tr><th>Record #</th><th>Doctor</th><th>Visit date</th><th>Diagnosis</th><th>View</th></tr></thead><tbody>{records.map((item) => <tr key={item.id}>
       <td><code>{item.record_no}</code></td>
-      <td>{item.doctor_name}<small className="table-cell-secondary">{item.specialization || ''}</small></td>
-      <td>{String(item.visit_date).slice(0, 10)}</td>
-      <td>{item.diagnosis || '—'}</td>
+      <td>Dr. {item.doctor_name || '—'}<small className="table-cell-secondary">{item.specialization || ''}</small></td>
+      <td>{formatPortalDate(item.visit_date)}</td>
+      <td>{truncatePortalText(item.diagnosis, 60)}</td>
       <td><button className="page-button" onClick={() => onView(item.id)} type="button">Details</button></td>
     </tr>)}</tbody></table></div>
     {pagination && <div className="table-footer"><span>{pagination.total} records · Page {pagination.current_page} of {pagination.last_page}</span><div><button className="page-button" disabled={pagination.current_page <= 1} onClick={() => onPageChange(pagination.current_page - 1)} type="button">Previous</button><button className="page-button" disabled={pagination.current_page >= pagination.last_page} onClick={() => onPageChange(pagination.current_page + 1)} type="button">Next</button></div></div>}
@@ -759,6 +762,12 @@ function formatPortalTime(value) {
 
 function formatPortalLabel(value) {
   return String(value || '').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) || '—';
+}
+
+function truncatePortalText(value, length) {
+  const text = String(value || '');
+  const characters = Array.from(text);
+  return characters.length > length ? `${characters.slice(0, length).join('')}...` : text || '—';
 }
 
 function formatPortalTimeAgo(value) {
