@@ -513,6 +513,7 @@ export default function App() {
         <header className="topbar">
           <div><span className="topbar-kicker">CLINIC WORKSPACE</span><strong>Good care, well managed.</strong></div>
           <div className="topbar-actions">
+            <GlobalPatientSearch onMessage={setMessage} onNavigate={navigateToPage} />
             <NotificationBell onMessage={setMessage} onNavigate={navigateToPage} />
             <div className="topbar-user">{user.roleName || user.role}</div>
           </div>
@@ -3171,6 +3172,61 @@ function NotificationBell({ onMessage, onNavigate }) {
           : <p className="notification-popover-empty">No notifications yet.</p>}
         <footer><button className="page-button" onClick={() => { setOpen(false); onNavigate('notifications'); }} type="button">View all notifications</button></footer>
       </section>}
+    </div>
+  );
+}
+
+function GlobalPatientSearch({ onMessage, onNavigate }) {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState([]);
+  const [focused, setFocused] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2) {
+      setResults([]);
+      setLoading(false);
+      return undefined;
+    }
+
+    let active = true;
+    setLoading(true);
+    const timer = window.setTimeout(() => {
+      apiRequest(`/patients/search?q=${encodeURIComponent(term)}`)
+        .then((patients) => { if (active) setResults(patients); })
+        .catch((error) => { if (active) onMessage(error.message); })
+        .finally(() => { if (active) setLoading(false); });
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [query, onMessage]);
+
+  return (
+    <div className="global-patient-search" onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+    }}>
+      <input aria-label="Search patients" onChange={(event) => setQuery(event.target.value)} onFocus={() => setFocused(true)} onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          setFocused(false);
+          event.currentTarget.blur();
+        }
+      }} placeholder="Search patients…" value={query} />
+      {focused && query.trim().length >= 2 && <div className="global-patient-results">
+        {loading
+          ? <p>Searching…</p>
+          : results.length
+          ? results.map((patient) => <button key={patient.id} onClick={() => {
+            setFocused(false);
+            setQuery('');
+            onNavigate('patients', null, { kind: 'patients', id: patient.id });
+          }} type="button">
+            <strong>{patient.name}</strong><small>{patient.patient_id}{patient.phone ? ` · ${patient.phone}` : ''}</small>
+          </button>)
+          : <p>No matching patients.</p>}
+      </div>}
     </div>
   );
 }

@@ -476,6 +476,70 @@ button:disabled {
   gap: 12px;
 }
 
+.global-patient-search {
+  position: relative;
+  width: min(250px, 30vw);
+}
+
+.global-patient-search > input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #e6eaf0;
+  border-radius: 999px;
+  outline: none;
+  background: #fff;
+  color: #263248;
+  font-size: 0.78rem;
+}
+
+.global-patient-search > input:focus {
+  border-color: #9ab5f4;
+  box-shadow: 0 0 0 3px rgb(81 119 213 / 12%);
+}
+
+.global-patient-results {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: 0;
+  width: max(100%, 290px);
+  max-height: 340px;
+  overflow-y: auto;
+  border: 1px solid #e6eaf0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgb(25 40 70 / 16%);
+}
+
+.global-patient-results button {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 11px 13px;
+  border: 0;
+  border-bottom: 1px solid #edf0f5;
+  background: transparent;
+  color: #263248;
+  text-align: left;
+}
+
+.global-patient-results button:hover {
+  background: #f5f8ff;
+}
+
+.global-patient-results small,
+.global-patient-results p {
+  color: #65718a;
+  font-size: 0.7rem;
+}
+
+.global-patient-results p {
+  margin: 0;
+  padding: 14px;
+}
+
 .notification-menu {
   position: relative;
 }
@@ -2647,6 +2711,10 @@ tbody tr:last-child td {
 }
 
 @media (max-width: 620px) {
+  .global-patient-search {
+    display: none;
+  }
+
   .content-section {
     padding-top: 28px;
   }
