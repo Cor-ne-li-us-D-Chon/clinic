@@ -512,7 +512,10 @@ export default function App() {
       <main className="main-content">
         <header className="topbar">
           <div><span className="topbar-kicker">CLINIC WORKSPACE</span><strong>Good care, well managed.</strong></div>
-          <div className="topbar-user">{user.roleName || user.role}</div>
+          <div className="topbar-actions">
+            <NotificationBell onMessage={setMessage} onNavigate={navigateToPage} />
+            <div className="topbar-user">{user.roleName || user.role}</div>
+          </div>
         </header>
         {message && <div className="notice" role="alert">{message}</div>}
         {activePage === 'dashboard'
@@ -3098,6 +3101,77 @@ function ProfilePage({ onMessage, onUserUpdate }) {
         </form>
       </div>
     </section>
+  );
+}
+
+function NotificationBell({ onMessage, onNavigate }) {
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest('/notifications?page=1')
+      .then((response) => {
+        if (active) {
+          setNotifications((response.data || []).slice(0, 10));
+          setUnreadCount(Number(response.unread_total) || 0);
+        }
+      })
+      .catch((error) => { if (active) onMessage(error.message); });
+    return () => { active = false; };
+  }, [onMessage]);
+
+  async function markRead(notification) {
+    try {
+      await apiRequest(`/notifications/${notification.id}/read`, { method: 'POST', body: {} });
+      setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, is_read: 1 } : item));
+      if (Number(notification.is_read) !== 1) {
+        setUnreadCount((current) => Math.max(0, current - 1));
+      }
+    } catch (error) {
+      onMessage(error.message);
+    }
+  }
+
+  async function markAllRead() {
+    try {
+      await apiRequest('/notifications/read-all', { method: 'POST', body: {} });
+      setNotifications((current) => current.map((notification) => ({ ...notification, is_read: 1 })));
+      setUnreadCount(0);
+    } catch (error) {
+      onMessage(error.message);
+    }
+  }
+
+  return (
+    <div className="notification-menu">
+      <button aria-expanded={open} aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ''}`} className="notification-bell" onClick={() => setOpen((current) => !current)} type="button">
+        <span aria-hidden="true">♢</span>
+        {unreadCount > 0 && <span className="notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+      </button>
+      {open && <section aria-label="Recent notifications" className="notification-popover">
+        <header><strong>Notifications</strong>{unreadCount > 0 && <button className="page-button" onClick={markAllRead} type="button">Mark all read</button>}</header>
+        {notifications.length
+          ? <ul>{notifications.map((notification) => {
+            const destination = getNotificationDestination(notification.link);
+            return <li className={Number(notification.is_read) === 1 ? '' : 'notification-popover-unread'} key={notification.id}>
+              <strong>{notification.title || 'Notification'}</strong>
+              <p>{notification.message}</p>
+              <div>
+                <small>{notification.created_at ? new Date(notification.created_at).toLocaleString() : ''}</small>
+                {Number(notification.is_read) !== 1 && <button className="page-button" onClick={() => markRead(notification)} type="button">Mark read</button>}
+                {destination && <button className="page-button" onClick={() => {
+                  setOpen(false);
+                  onNavigate(destination.page, null, destination.detail);
+                }} type="button">View</button>}
+              </div>
+            </li>;
+          })}</ul>
+          : <p className="notification-popover-empty">No notifications yet.</p>}
+        <footer><button className="page-button" onClick={() => { setOpen(false); onNavigate('notifications'); }} type="button">View all notifications</button></footer>
+      </section>}
+    </div>
   );
 }
 

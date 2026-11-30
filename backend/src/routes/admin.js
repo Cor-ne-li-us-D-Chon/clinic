@@ -429,13 +429,16 @@ router.get('/notifications', authenticate, async (req, res, next) => {
       [req.user.id, perPage, (page - 1) * perPage],
     );
     const [counts] = await pool.execute(
-      'SELECT COUNT(*) AS total FROM notifications WHERE user_id = ?',
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN is_read = 0 THEN 1 ELSE 0 END) AS unread_total
+       FROM notifications WHERE user_id = ?`,
       [req.user.id],
     );
     const total = Number(counts[0].total);
     return res.json({
       data,
       total,
+      unread_total: Number(counts[0].unread_total || 0),
       per_page: perPage,
       current_page: page,
       last_page: Math.max(1, Math.ceil(total / perPage)),
