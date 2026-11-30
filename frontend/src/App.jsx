@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { apiRequest, ApiError, initializeCsrf, photoUrl } from './api.js';
+import { getDashboardNavigationTarget } from './dashboard-navigation.js';
 import { parseVitalSignsInput } from './form-values.js';
 
 const navigation = [
@@ -454,10 +455,10 @@ export default function App() {
     }
   }
 
-  function navigateToPage(page, initialFormValues = null, initialDetail = null) {
+  function navigateToPage(page, initialFormValues = null, initialDetail = null, initialFilters = null) {
     setActivePage(page);
-    setFormLaunch(initialFormValues || initialDetail
-      ? { page, values: initialFormValues, detail: initialDetail }
+    setFormLaunch(initialFormValues || initialDetail || initialFilters
+      ? { page, values: initialFormValues, detail: initialDetail, filters: initialFilters }
       : null);
     setMessage('');
   }
@@ -541,6 +542,7 @@ export default function App() {
                   user={user}
                   initialFormValues={formLaunch?.page === activePage ? formLaunch.values : null}
                   initialDetail={formLaunch?.page === activePage ? formLaunch.detail : null}
+                  initialFilters={formLaunch?.page === activePage ? formLaunch.filters : null}
                   onClearFormLaunch={() => setFormLaunch(null)}
                   onNavigate={navigateToPage}
                   onMessage={setMessage}
@@ -608,18 +610,18 @@ function Dashboard({ user, onNavigate }) {
     admin: [
       ['patients', 'Total patients', stats.total_patients, '♧'],
       ['appointments', "Today's appointments", stats.today_appointments, '◷'],
-      ['appointments', 'Pending appointments', stats.pending_appointments, '⌛'],
+      ['appointments', 'Pending appointments', stats.pending_appointments, '⌛', false, true],
       ['doctors', 'Active doctors', stats.total_doctors, '✚'],
     ],
     receptionist: [
       ['patients', 'Total patients', stats.total_patients, '♧'],
       ['appointments', "Today's appointments", stats.today_appointments, '◷'],
-      ['appointments', 'Pending appointments', stats.pending_appointments, '⌛'],
+      ['appointments', 'Pending appointments', stats.pending_appointments, '⌛', false, true],
       ['doctors', 'Active doctors', stats.total_doctors, '✚'],
     ],
     doctor: [
       ['appointments', 'My appointments today', stats.my_appointments_today, '◷'],
-      ['appointments', 'Pending approval', stats.my_pending, '⌛'],
+      ['appointments', 'Pending approval', stats.my_pending, '⌛', false, true],
       ['patients', 'My patients', stats.my_patients, '♧'],
       ['patients', 'Total patients', stats.total_patients, '✚'],
     ],
@@ -641,13 +643,6 @@ function Dashboard({ user, onNavigate }) {
   const appointmentRows = ['admin', 'receptionist'].includes(user.role)
     ? recent.upcoming || []
     : recent.appointments || [];
-  const alertPages = {
-    'pharmacy/stock': 'stock',
-    'pharmacy/expiry': 'expiry',
-    'appointments?status=pending': 'appointments',
-    'billing?status=partial': 'billing',
-  };
-
   return (
     <section className="content-section">
       <div className="page-heading">
@@ -664,8 +659,11 @@ function Dashboard({ user, onNavigate }) {
       </div>
       {dashboard?.error && <p className="form-error" role="alert">{dashboard.error}</p>}
       <div className="stat-grid">
-        {cards.map(([key, label, value, icon, isMoney]) => (
-          <button className="stat-card" key={key} onClick={() => onNavigate(key)} type="button">
+        {cards.map(([key, label, value, icon, isMoney, pendingFilter]) => (
+          <button className="stat-card" key={label} onClick={() => {
+            const target = pendingFilter ? getDashboardNavigationTarget('appointments?status=pending') : { page: key };
+            onNavigate(target.page, null, null, target.filters);
+          }} type="button">
             <span className="stat-icon">{icon}</span><span className="stat-label">{label}</span>
             <strong>{loading ? '…' : value == null ? '—' : isMoney ? formatCurrency(value) : value}</strong>
             <span className="stat-link">View {key} <span aria-hidden="true">→</span></span>
@@ -675,7 +673,10 @@ function Dashboard({ user, onNavigate }) {
       {dashboard?.alerts?.length > 0 && <div className="dashboard-alerts">
         {dashboard.alerts.map((alert) => <div className={`dashboard-alert dashboard-alert--${alert.type}`} key={`${alert.type}-${alert.message}`}>
           <span>{alert.message}</span>
-          <button className="page-button" onClick={() => onNavigate(alertPages[alert.link] || 'dashboard')} type="button">{alert.label}</button>
+          <button className="page-button" onClick={() => {
+            const target = getDashboardNavigationTarget(alert.link);
+            onNavigate(target.page, null, null, target.filters);
+          }} type="button">{alert.label}</button>
         </div>)}
       </div>}
       <div className="dashboard-chart-grid">
@@ -1046,7 +1047,7 @@ function localDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFormLaunch, onNavigate, onMessage }) {
+function ResourcePage({ kind, user, initialFormValues, initialDetail, initialFilters, onClearFormLaunch, onNavigate, onMessage }) {
   const resource = resources[kind];
   const [data, setData] = useState({ data: [], total: 0, current_page: 1, last_page: 1 });
   const [search, setSearch] = useState('');
@@ -1057,6 +1058,7 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
     doctor_id: '',
     date_from: '',
     date_to: '',
+    ...initialFilters,
   }));
   const [appliedAppointmentFilters, setAppliedAppointmentFilters] = useState(appointmentFilters);
   const [appointmentDoctors, setAppointmentDoctors] = useState([]);
@@ -1064,7 +1066,12 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, onClearFor
   const [appliedPatientFilters, setAppliedPatientFilters] = useState(patientFilters);
   const [doctorFilters, setDoctorFilters] = useState({ department_id: '', status: '' });
   const [appliedDoctorFilters, setAppliedDoctorFilters] = useState(doctorFilters);
-  const [billingFilters, setBillingFilters] = useState({ status: '', date_from: '', date_to: '' });
+  const [billingFilters, setBillingFilters] = useState(() => ({
+    status: '',
+    date_from: '',
+    date_to: '',
+    ...initialFilters,
+  }));
   const [appliedBillingFilters, setAppliedBillingFilters] = useState(billingFilters);
   const [medicineFilters, setMedicineFilters] = useState({ category_id: '', status: '' });
   const [appliedMedicineFilters, setAppliedMedicineFilters] = useState(medicineFilters);
