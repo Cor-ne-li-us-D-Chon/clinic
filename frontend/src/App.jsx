@@ -1505,11 +1505,11 @@ function ResourcePage({ kind, user, initialFormValues, initialDetail, initialFil
                         {kind === 'portalAccounts' && record.status === 'suspended' && <button className="page-button" onClick={() => runAction(record, 'activate')} type="button">Reactivate</button>}
                         {kind === 'appointments' && record.status === 'pending' && <>
                           <button className="page-button" onClick={() => runAction(record, 'approve')} type="button">Approve</button>
-                          <button className="page-button" onClick={() => runAction(record, 'reject')} type="button">Reject</button>
+                          <button className="page-button" onClick={() => setDetailResource({ kind: 'appointments', id: record.id })} type="button">Reject</button>
                         </>}
                         {kind === 'appointments' && record.status === 'approved' && <>
                           <button className="page-button" onClick={() => runAction(record, 'complete')} type="button">Complete</button>
-                          <button className="page-button" onClick={() => runAction(record, 'cancel')} type="button">Cancel</button>
+                          <button className="page-button" onClick={() => setDetailResource({ kind: 'appointments', id: record.id })} type="button">Cancel</button>
                         </>}
                         {kind === 'portalAnnouncements' && <button className="page-button" onClick={() => { if (window.confirm('Delete this announcement?')) runAction(record, 'delete'); }} type="button">Delete</button>}
                         {canDelete && !(kind === 'users' && Number(record.id) === Number(user.id)) && <button className="page-button" onClick={() => { if (window.confirm(`Delete this ${resource.title.toLowerCase()} record?`)) runAction(record, 'delete'); }} type="button">Delete</button>}
