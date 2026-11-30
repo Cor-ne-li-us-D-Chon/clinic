@@ -957,7 +957,6 @@ function AppointmentCalendar({ onMessage }) {
 function AppointmentQueue({ onMessage, onNavigate }) {
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState(null);
 
   async function load() {
     setLoading(true);
@@ -1004,15 +1003,8 @@ function AppointmentQueue({ onMessage, onNavigate }) {
                       <td>{String(appointment.type || '—').replaceAll('_', ' ')}</td>
                       <td><span className={`badge badge--${appointment.status}`}>{appointment.status}</span></td>
                       <td className="queue-actions">
-                        <button className="page-button" onClick={() => setSelected(appointment)} type="button">Details</button>
-                        {appointment.status === 'pending' && <>
-                          <button className="page-button" onClick={() => runAction(appointment, 'approve')} type="button">Approve</button>
-                          <button className="page-button" onClick={() => runAction(appointment, 'reject')} type="button">Reject</button>
-                        </>}
-                        {appointment.status === 'approved' && <>
-                          <button className="page-button" onClick={() => runAction(appointment, 'complete')} type="button">Complete</button>
-                          <button className="page-button" onClick={() => runAction(appointment, 'cancel')} type="button">Cancel</button>
-                        </>}
+                        <button className="page-button" onClick={() => onNavigate('appointments', null, { kind: 'appointments', id: appointment.id })} type="button">Details</button>
+                        {appointment.status === 'pending' && <button className="page-button" onClick={() => runAction(appointment, 'approve')} type="button">Approve</button>}
                       </td>
                     </tr>
                   ))
@@ -1021,7 +1013,6 @@ function AppointmentQueue({ onMessage, onNavigate }) {
           </table>
         </div>
       </div>
-      {selected && <AppointmentSummary appointment={selected} onClose={() => setSelected(null)} />}
     </section>
   );
 }
